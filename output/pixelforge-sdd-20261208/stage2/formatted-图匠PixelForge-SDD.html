@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="docx-page-size" content="A4">
+<title>图匠 PixelForge 详细设计说明书</title>
+<style>
+@page { @bottom-center { content: counter(page); } }
+@page cover { @bottom-center { content: none; } }
+section[role="cover"] { page: cover; }
+
+:root {
+  --typography-fontFamily-heading: "微软雅黑", "Microsoft YaHei", sans-serif;
+  --typography-fontFamily-body: "微软雅黑", "Microsoft YaHei", sans-serif;
+  --typography-fontFamily-code: Consolas, "Source Code Pro", monospace;
+  --typography-fontSize-coverTitle: 22pt;
+  --typography-fontSize-coverCategory: 14pt;
+  --typography-fontSize-h1: 20pt;
+  --typography-fontSize-h2: 15pt;
+  --typography-fontSize-h3: 13pt;
+  --typography-fontSize-body: 12pt;
+  --typography-fontSize-small: 9pt;
+  --typography-lineHeight-body: 1.6;
+  --typography-fontWeight-heading: 700;
+  --typography-fontWeight-body: 400;
+  --color-primary: #1565C0;
+  --color-heading: #1A237E;
+  --color-text: #212121;
+  --color-muted: #616161;
+  --color-border: #E0E0E0;
+  --color-surface: #F5F7FA;
+  --color-accent: #00897B;
+  --fs-h1: var(--typography-fontSize-h1);
+  --fs-h2: var(--typography-fontSize-h2);
+  --fs-h3: var(--typography-fontSize-h3);
+  --fs-body: var(--typography-fontSize-body);
+  --fs-small: var(--typography-fontSize-small);
+  --fs-cover-title: var(--typography-fontSize-coverTitle);
+  --fs-cover-cat: var(--typography-fontSize-coverCategory);
+  --ff-heading: var(--typography-fontFamily-heading);
+  --ff-body: var(--typography-fontFamily-body);
+  --ff-mono: var(--typography-fontFamily-code);
+  --lh-body: var(--typography-lineHeight-body);
+  --fw-bold: var(--typography-fontWeight-heading);
+  --fw-normal: var(--typography-fontWeight-body);
+  --spacing-paragraph: 0.75em;
+  --spacing-section: 2.2em;
+  --spacing-block: 1.2em;
+  --page-content-width: 15.6cm;
+}
+
+* { box-sizing: border-box; }
+body { max-width: var(--page-content-width); margin-left: auto; margin-right: auto; font-family: var(--ff-body); font-size: var(--fs-body); line-height: var(--lh-body); color: var(--color-text); }
+
+.cover-category { font-family: var(--ff-heading); font-size: var(--fs-cover-cat); font-weight: var(--fw-bold); color: var(--color-primary); text-align: center; margin-top: 4em; margin-bottom: 1em; }
+.cover-title { font-family: var(--ff-heading); font-size: var(--fs-cover-title); font-weight: var(--fw-bold); color: var(--color-heading); text-align: center; line-height: 1.3; margin-bottom: 0.6em; }
+.cover-subtitle { font-family: var(--ff-body); font-size: var(--fs-h2); color: var(--color-muted); text-align: center; margin-bottom: 3em; }
+.cover-meta { font-family: var(--ff-body); font-size: var(--fs-body); color: var(--color-muted); text-align: center; line-height: 1.9; }
+
+.doc-toc { margin-top: 1em; }
+.toc-title { font-family: var(--ff-heading); font-size: var(--fs-h1); font-weight: var(--fw-bold); color: var(--color-heading); text-align: center; margin-bottom: 1.2em; }
+.toc-list, .toc-list ol, .toc-list ul { list-style: none; list-style-type: none; padding-left: 1.2em; }
+.toc-list { padding-left: 0; }
+.toc-list li { font-family: var(--ff-body); font-size: var(--fs-body); color: var(--color-text); margin-bottom: 0.35em; text-indent: 0; }
+.toc-list a { color: var(--color-primary); text-decoration: none; }
+
+h1 { font-family: var(--ff-heading); font-size: var(--fs-h1); font-weight: var(--fw-bold); color: var(--color-primary); margin-top: var(--spacing-section); margin-bottom: var(--spacing-paragraph); line-height: 1.4; }
+h2 { font-family: var(--ff-heading); font-size: var(--fs-h2); font-weight: var(--fw-bold); color: var(--color-heading); margin-top: var(--spacing-block); margin-bottom: var(--spacing-paragraph); line-height: 1.4; }
+h3 { font-family: var(--ff-heading); font-size: var(--fs-h3); font-weight: var(--fw-bold); color: var(--color-heading); margin-top: var(--spacing-block); margin-bottom: var(--spacing-paragraph); line-height: 1.4; }
+.body-p { font-family: var(--ff-body); font-size: var(--fs-body); line-height: var(--lh-body); color: var(--color-text); text-align: justify; text-indent: 2em; margin-bottom: var(--spacing-paragraph); }
+.list-item { font-family: var(--ff-body); font-size: var(--fs-body); line-height: var(--lh-body); color: var(--color-text); margin-bottom: 0.4em; }
+.executive-summary { margin-top: var(--spacing-block); }
+.callout { border-left: 4px solid var(--color-accent); background: var(--color-surface); padding: 0.8em 1em; margin: var(--spacing-block) 0; font-family: var(--ff-body); font-size: var(--fs-body); color: var(--color-text); }
+
+table { width: 100%; border-collapse: collapse; margin: var(--spacing-block) 0; }
+th, td { font-family: var(--ff-body); font-size: var(--fs-small); color: var(--color-text); border: 1px solid var(--color-border); padding: 0.5em 0.7em; text-align: left; vertical-align: top; }
+th { font-family: var(--ff-heading); font-weight: var(--fw-bold); color: var(--color-heading); background: var(--color-surface); }
+code { font-family: var(--ff-mono); font-size: var(--fs-small); }
+pre { font-family: var(--ff-mono); font-size: var(--fs-small); background: var(--color-surface); border: 1px solid var(--color-border); padding: 0.8em 1em; margin: var(--spacing-block) 0; line-height: 1.45; white-space: pre-wrap; }
+pre code { font-family: var(--ff-mono); font-size: var(--fs-small); }
+.lead { font-family: var(--ff-body); font-size: var(--fs-body); line-height: var(--lh-body); color: var(--color-text); text-align: justify; text-indent: 2em; margin-bottom: var(--spacing-paragraph); }
+
+</style>
+</head>
+<body>
+
+<section role="cover">
+  <p class="cover-category">详细设计说明书 · SDD</p>
+  <p class="cover-title">图匠 PixelForge<br>详细设计说明书</p>
+  <p class="cover-subtitle">软件结构、技术方案与可行性分析</p>
+  <p class="cover-meta">上游文档：图匠 PixelForge 产品需求文档 v0.6<br>产品形态：跨平台桌面应用（Windows / macOS / Linux）<br>目标版本：v1.0<br>文档状态：评审修订稿 v1.3<br>日期：2026 年 12 月 8 日</p>
+</section>
+
+<section role="cover">
+<nav class="doc-toc" aria-label="文档目录">
+  <p class="toc-title">目录</p>
+  <ol class="toc-list">
+    <li><a href="#sec-1">执行摘要</a></li>
+    <li><a href="#sec-2">1. 引言</a></li>
+    <li><a href="#sec-3">1.1 编写目的</a></li>
+    <li><a href="#sec-4">1.2 范围</a></li>
+    <li><a href="#sec-5">1.3 参考文档</a></li>
+    <li><a href="#sec-6">1.4 术语与缩略语</a></li>
+    <li><a href="#sec-7">2. 总体设计</a></li>
+    <li><a href="#sec-8">2.1 设计原则</a></li>
+    <li><a href="#sec-9">2.2 系统上下文</a></li>
+    <li><a href="#sec-10">2.3 分层架构</a></li>
+    <li><a href="#sec-12">2.4 运行时模型</a></li>
+    <li><a href="#sec-13">2.5 技术栈总表</a></li>
+    <li><a href="#sec-14">3. 软件结构</a></li>
+    <li><a href="#sec-15">3.1 模块总览</a></li>
+    <li><a href="#sec-16">3.2 后端目录结构</a></li>
+    <li><a href="#sec-17">3.3 前端目录结构</a></li>
+    <li><a href="#sec-20">3.4 模块依赖关系</a></li>
+    <li><a href="#sec-21">3.5 IPC 接口设计</a></li>
+    <li><a href="#sec-27">4. 核心数据结构</a></li>
+    <li><a href="#sec-28">4.1 图像文档</a></li>
+    <li><a href="#sec-29">4.2 图层对象</a></li>
+    <li><a href="#sec-30">4.3 规则 AST</a></li>
+    <li><a href="#sec-31">4.4 配方 JSON Schema</a></li>
+    <li><a href="#sec-32">4.5 帧序列</a></li>
+    <li><a href="#sec-33">4.6 持久化表结构</a></li>
+    <li><a href="#sec-34">5. 关键算法与流程设计</a></li>
+    <li><a href="#sec-35">5.1 解码决策树</a></li>
+    <li><a href="#sec-36">5.2 打码流水线</a></li>
+    <li><a href="#sec-37">5.3 内容感知修复双路径</a></li>
+    <li><a href="#sec-38">5.4 超分瓦片推理与融合</a></li>
+    <li><a href="#sec-39">5.5 动图优化算法</a></li>
+    <li><a href="#sec-40">5.6 规则引擎求值</a></li>
+    <li><a href="#sec-41">5.7 反向压缩二分算法</a></li>
+    <li><a href="#sec-42">5.8 批量流水线执行</a></li>
+    <li><a href="#sec-43">5.9 打码标记的嵌入与探测</a></li>
+    <li><a href="#sec-48">6. 并发与线程模型</a></li>
+    <li><a href="#sec-49">6.1 线程池设计</a></li>
+    <li><a href="#sec-51">6.2 任务状态机</a></li>
+    <li><a href="#sec-53">6.3 进度上报</a></li>
+    <li><a href="#sec-54">6.4 取消与超时</a></li>
+    <li><a href="#sec-55">6.5 模型实例生命周期</a></li>
+    <li><a href="#sec-56">7. 存储设计</a></li>
+    <li><a href="#sec-57">7.1 文件布局</a></li>
+    <li><a href="#sec-58">7.2 缓存策略</a></li>
+    <li><a href="#sec-59">7.3 持久化事务</a></li>
+    <li><a href="#sec-60">7.4 Repository 模式</a></li>
+    <li><a href="#sec-61">7.5 Schema 版本与迁移</a></li>
+    <li><a href="#sec-62">7.6 并发访问控制</a></li>
+    <li><a href="#sec-63">7.7 损坏恢复与数据保留</a></li>
+    <li><a href="#sec-64">8. 可行性分析</a></li>
+    <li><a href="#sec-65">8.1 技术可行性</a></li>
+    <li><a href="#sec-66">8.2 性能可行性</a></li>
+    <li><a href="#sec-67">8.3 经济可行性</a></li>
+    <li><a href="#sec-68">8.4 操作可行性</a></li>
+    <li><a href="#sec-69">8.5 进度可行性</a></li>
+    <li><a href="#sec-70">8.6 合规可行性</a></li>
+    <li><a href="#sec-71">8.7 可行性综合结论</a></li>
+    <li><a href="#sec-72">9. 风险与缓解</a></li>
+    <li><a href="#sec-73">10. 测试策略</a></li>
+    <li><a href="#sec-74">10.1 测试分层</a></li>
+    <li><a href="#sec-75">10.2 测试集建设</a></li>
+    <li><a href="#sec-76">10.3 隐私验证</a></li>
+    <li><a href="#sec-77">11. 实施路线图</a></li>
+    <li><a href="#sec-78">12. 附录：关键设计决策记录</a></li>
+  </ol>
+</nav>
+</section>
+
+<section role="body" data-page-restart="1">
+<div class="executive-summary">
+<h1 id="sec-1">执行摘要</h1>
+<p class="body-p">本说明书将图匠 PixelForge v1.0 的产品需求转化为可实施的工程方案。系统采用 React 表现层与 Rust 能力层分离的四层主架构，另设基础支撑层，以 IPC 为唯一通信边界；后端按十个 crate 划分职责，能力层各模块互不依赖，可直接单元测试。经技术、性能、经济、操作、进度、合规六维评估，方案整体可行，核心风险集中在 AI 模型的跨平台一致性、解码器集成复杂度与模型许可核验三个方面。</p>
+<table>
+  <thead><tr><th>设计维度</th><th>关键结论</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>软件结构</td><td>四层主架构 + 基础支撑层 + 十 crate</td><td>表现层与能力层解耦，IPC 类型安全</td></tr>
+    <tr><td>技术路线</td><td>Tauri + Rust + ONNX</td><td>全栈成熟开源方案，无技术不可行点</td></tr>
+    <tr><td>并发模型</td><td>线程池 + 独立推理线程</td><td>批量处理期间界面持续响应</td></tr>
+    <tr><td>性能预算</td><td>超分 10 秒内 / 批量 30 秒内</td><td>基准设备测算，满足 PRD 指标</td></tr>
+    <tr><td>可行性</td><td>六维整体可行</td><td>许可核验与 AI 预研为前置条件</td></tr>
+  </tbody>
+</table>
+<p class="body-p">建议在 M2 阶段并行启动模型预研与解码器多平台验证，对冲关键路径后段风险。</p>
+<table>
+  <thead><tr><th>项目</th><th>内容</th></tr></thead>
+  <tbody>
+    <tr><td>产品名称</td><td>图匠 PixelForge</td></tr>
+    <tr><td>文档类型</td><td>详细设计说明书（SDD）</td></tr>
+    <tr><td>上游文档</td><td>图匠 PixelForge 产品需求文档 v0.6</td></tr>
+    <tr><td>目标版本</td><td>v1.0（首个正式版）</td></tr>
+    <tr><td>文档状态</td><td>评审修订稿 v1.3</td></tr>
+    <tr><td>适用范围</td><td>产品、研发、测试、运维</td></tr>
+    <tr><td>编写目的</td><td>将 PRD 的功能定义转化为可实施的软件结构、技术方案与可行性结论</td></tr>
+  </tbody>
+</table>
+<p class="body-p"><strong>修订记录</strong></p>
+<table>
+  <thead><tr><th>版本</th><th>日期</th><th>修订内容</th><th>修订人</th></tr></thead>
+  <tbody>
+    <tr><td>v1.3</td><td>2026-12-08</td><td>整体评审修订：统一统计上报与隐私口径、澄清打码不可逆与撤销边界、修正架构层数与能力层 crate 数量、补充 animation→annotation 依赖、明确 PDF 仅读取、补齐批量异步语义与超分模型、统一人力与风险口径</td><td>研发团队</td></tr>
+  </tbody>
+</table>
+<p class="lead">本章说明文档的编写目的、适用范围、参考依据与术语约定，为后续设计内容的阅读建立统一语境。</p>
+</div>
+<h1 id="sec-2">1. 引言</h1>
+<h2 id="sec-3">1.1 编写目的</h2>
+<p class="body-p">本说明书在图匠 PixelForge 产品需求文档（PRD v0.6）的基础上，完成从"做什么"到"怎么做"的转化。其核心目的有四点：一是明确软件的模块划分与职责边界，使并行开发成为可能；二是确定关键技术选型与接口契约，降低集成阶段的不确定性；三是给出关键算法与并发、存储的具体设计，使核心难点在编码前已被推演；四是系统评估方案在技术、性能、经济、进度与合规维度的可行性，为立项决策提供依据。</p>
+<p class="body-p">本说明书是开发排期、接口联调与测试用例编写的直接输入。凡本说明书与 PRD 冲突之处，以 PRD 的功能定义为准，并应同步修订本说明书。</p>
+<p class="body-p"><strong>源文档同步机制</strong>：本说明书的 Markdown 源文件（stage1/final_draft.md）是唯一内容源，HTML 排版稿与 DOCX 成品均由脚本从该源文件生成，不得直接编辑派生文件。任何内容变更必须遵循三步流程：先修改 Markdown 源文件，再运行生成脚本重建 HTML，最后转换 DOCX 并校验。生成脚本内置结构门禁检查，若源文件出现标题层级跳级、表格语法错误或执行摘要缺失，将拒绝生成。这一机制用于防止此前出现的"执行摘要仅存在于 HTML、Markdown 源缺失"一类的源派生不同步问题。</p>
+<h2 id="sec-4">1.2 范围</h2>
+<p class="body-p">本说明书覆盖图匠 v1.0 的全部软件范围：跨平台桌面客户端（Windows / macOS / Linux）、九大功能模块、配方与批量流水线、本地 AI 推理能力、本地匿名统计。不包含服务端、账号体系、云端同步与文生图能力，这些均在 PRD 第 2.12 节中被明确排除。</p>
+<h2 id="sec-5">1.3 参考文档</h2>
+<table>
+  <thead><tr><th>编号</th><th>文档</th><th>用途</th></tr></thead>
+  <tbody>
+    <tr><td>R1</td><td>图匠 PixelForge 产品需求文档 v0.6</td><td>功能定义、验收标准、优先级</td></tr>
+    <tr><td>R2</td><td>Tauri 2.x 官方架构文档</td><td>应用壳、IPC、权限模型</td></tr>
+    <tr><td>R3</td><td>ONNX Runtime 文档</td><td>推理后端与执行提供者</td></tr>
+    <tr><td>R4</td><td>GIF89a 规范</td><td>动图帧延迟、全局与局部调色板定义</td></tr>
+    <tr><td>R5</td><td>ISO 16684-1（XMP 规范）</td><td>私有命名空间定义，支撑第 5.9 节打码标记写入</td></tr>
+    <tr><td>R6</td><td>ICC.1 规范</td><td>色彩配置文件嵌入与色彩空间转换</td></tr>
+    <tr><td>R7</td><td>ISO/IEC 14496-12（AVIF 容器）</td><td>动态 AVIF 帧时序与格式边界</td></tr>
+    <tr><td>R8</td><td>RFC 1951（DEFLATE）</td><td>侧车文件与缓存数据的压缩存储参考</td></tr>
+  </tbody>
+</table>
+<h2 id="sec-6">1.4 术语与缩略语</h2>
+<table>
+  <thead><tr><th>术语</th><th>含义</th></tr></thead>
+  <tbody>
+    <tr><td>IPC</td><td>进程间通信，本项目中指 WebView 前端与 Rust 后端之间的命令调用与事件推送</td></tr>
+    <tr><td>DTO</td><td>数据传输对象，跨 IPC 边界传递的类型化结构</td></tr>
+    <tr><td>crate</td><td>Rust 的编译单元与包管理单位</td></tr>
+    <tr><td>执行提供者</td><td>ONNX Runtime 中负责实际算子计算的后端，如 DirectML、Core ML、CPU</td></tr>
+    <tr><td>算子</td><td>模型中的一个计算节点，如卷积、矩阵乘</td></tr>
+    <tr><td>非破坏性</td><td>原始图像数据不被修改，所有编辑以参数或图层形式记录</td></tr>
+    <tr><td>配方</td><td>条件规则与操作序列的持久化封装，可一键复用</td></tr>
+    <tr><td>反向压缩</td><td>给定目标体积，反求满足约束的编码参数</td></tr>
+    <tr><td>瓦片</td><td>超大图像处理时切分出的矩形子块</td></tr>
+    <tr><td>inpaint</td><td>图像修复，依据周边像素填充选中区域</td></tr>
+    <tr><td>opset</td><td>ONNX 算子集版本号，决定模型与推理引擎的兼容性</td></tr>
+  </tbody>
+</table>
+<p class="lead">总体设计确立系统的设计原则、外部交互边界、分层架构、运行时模型与技术栈，是后续详细设计的基线。</p>
+<h1 id="sec-7">2. 总体设计</h1>
+<h2 id="sec-8">2.1 设计原则</h2>
+<table>
+  <thead><tr><th>原则</th><th>含义</th><th>在架构中的体现</th></tr></thead>
+  <tbody>
+    <tr><td>本地优先</td><td>图片数据不离开设备</td><td>全链路无上传路径；统计默认本地聚合</td></tr>
+    <tr><td>非破坏性</td><td>原图永远不被覆盖</td><td>图层与参数分离存储；导出走临时目录</td></tr>
+    <tr><td>能力内聚</td><td>图像处理能力集中实现</td><td>Rust 能力层统一封装，前端仅负责交互</td></tr>
+    <tr><td>边界清晰</td><td>跨层通信类型安全</td><td>IPC 为唯一通道，DTO 由类型系统约束</td></tr>
+    <tr><td>故障隔离</td><td>单点崩溃不影响整体</td><td>第三方库运行于沙箱子进程</td></tr>
+    <tr><td>渐进披露</td><td>高级能力默认收起</td><td>前端分层展示，预设覆盖常见任务</td></tr>
+    <tr><td>可恢复</td><td>除打码与马赛克烘焙等不可逆操作外，任何操作可回退</td><td>命令模式撤销栈 + 任务持久化</td></tr>
+  </tbody>
+</table>
+<h2 id="sec-9">2.2 系统上下文</h2>
+<p class="body-p">图匠与外部环境的交互边界如下：</p>
+<table>
+  <thead><tr><th>外部实体</th><th>交互方向</th><th>内容</th><th>隐私影响</th></tr></thead>
+  <tbody>
+    <tr><td>本地文件系统</td><td>读写</td><td>图片输入、成品输出、配方与配置</td><td>无外发</td></tr>
+    <tr><td>剪贴板</td><td>读为主</td><td>粘贴图片与文本</td><td>无外发</td></tr>
+    <tr><td>操作系统 GPU / CPU</td><td>调用</td><td>AI 推理、图像计算</td><td>无外发</td></tr>
+    <tr><td>模型分发源</td><td>单向下载</td><td>用户显式触发的模型文件</td><td>仅下载，不上传</td></tr>
+    <tr><td>用户</td><td>双向</td><td>操作指令、确认、导出</td><td>透明告知</td></tr>
+  </tbody>
+</table>
+<p class="body-p">系统不存在任何隐式的网络出口。显式独立网络行为仅两项：用户在设置中主动触发的模型下载，以及用户主动加入体验改进计划并明确授权后的匿名统计上报；二者均与图片处理路径在代码层面完全隔离，默认不触发。</p>
+<h2 id="sec-10">2.3 分层架构</h2>
+<p class="body-p">系统采用四层主架构，自下而上为基础层、能力层、业务层与接口层；表现层作为 WebView 界面位于接口层之上。基础层的 core 与 storage 为各层共同提供领域类型与持久化能力，不计入业务层级；这一划分对应 PRD 第 4.1 节产品视角的三层：表现层、业务层+接口层、能力层。具体模块归属如下：</p>
+<ol>
+  <li class="list-item"><strong>表现层</strong>：基于 React + TypeScript 的 WebView 界面，包含画布编辑、批量处理、格式转换、动图制作与设置统计五个主视图。职责限于交互呈现、状态管理与命令发起，不执行任何图像处理。</li>
+  <li class="list-item"><strong>接口层</strong>：Tauri 的 command 与 event 机制（即 IPC 边界），承载前端到后端的调用与后端到前端的进度推送。所有跨边界数据均以 DTO 传递并在两端做运行时校验。</li>
+  <li class="list-item"><strong>业务层</strong>：Rust 实现的规则引擎与任务调度，负责业务语义的编排，不直接操作像素。</li>
+  <li class="list-item"><strong>能力层</strong>：Rust 原生实现的解码编码、图像处理、AI 推理、标注渲染与动图引擎。该层为无状态的纯计算层，输入输出均为明确的数据结构。</li>
+</ol>
+<p class="body-p">基础层由 core 与 storage 构成，被上述各层共同依赖。</p>
+<h3 id="sec-11">2.3.1 依赖约束规则</h3>
+<p class="body-p">为保证分层不被实现阶段侵蚀，依赖方向遵循四条硬性规则，并在 CI 中通过静态检查强制：</p>
+<ol>
+  <li class="list-item"><strong>单向向下</strong>：允许上层调用下层，禁止下层调用上层。能力层不得引用 pf-rules 或 pf-scheduler 的类型，业务层不得引用 pf-ipc 的 DTO。</li>
+  <li class="list-item"><strong>能力层无状态</strong>：五个能力层 crate 不得持有跨请求的会话状态，不得直接读写 SQLite；需要持久化时通过 trait 回调交由业务层处理，调用结果以值返回。</li>
+  <li class="list-item"><strong>能力层互不依赖</strong>：除 pf-animation 可复用 pf-codec、pf-image 与 pf-annotation 的基础能力外，其余能力层 crate 之间禁止相互引用；若需共享逻辑，下沉至 pf-core。</li>
+  <li class="list-item"><strong>IPC 唯一入口</strong>：表现层不得直接访问文件系统、网络或操作系统 API，所有副作用必须经 IPC 命令发起，便于权限仲裁与审计。</li>
+</ol>
+<p class="body-p">违反上述规则的构建在 CI 阶段失败，检查项包括 crate 依赖图扫描与禁止路径的 import 检查。前端侧另有三条约束：组件不得直接调用 IPC（须经 hooks 层）、hooks 不得包含业务判断（须经 store）、store 不得保存大尺寸图像数据（仅保存文档标识与预览）。</p>
+<p class="body-p">分层的关键约束是依赖只能自上而下：表现层不直接调用能力层，业务层不感知 WebView 存在。这保证了能力层可被独立测试，也为未来替换前端框架留出空间。</p>
+<h2 id="sec-12">2.4 运行时模型</h2>
+<p class="body-p">应用运行时由以下进程与线程构成：</p>
+<table>
+  <thead><tr><th>进程 / 线程</th><th>数量</th><th>职责</th><th>崩溃影响</th></tr></thead>
+  <tbody>
+    <tr><td>主进程</td><td>1</td><td>Tauri 应用生命周期、窗口管理、权限仲裁</td><td>应用退出</td></tr>
+    <tr><td>WebView 渲染进程</td><td>1</td><td>React 界面渲染</td><td>界面重载，数据不丢</td></tr>
+    <tr><td>业务调度线程</td><td>1</td><td>任务队列、状态机、撤销栈</td><td>任务中断，可恢复</td></tr>
+    <tr><td>图像工作线程池</td><td>CPU 核心数减一</td><td>常规图像处理与批量流水线</td><td>单任务失败，隔离</td></tr>
+    <tr><td>AI 推理线程</td><td>1</td><td>ONNX 模型推理，独占模型实例</td><td>推理失败，可重试</td></tr>
+    <tr><td>沙箱子进程</td><td>按需</td><td>第三方解码器、FFmpeg 调用</td><td>子进程退出，主进程存活</td></tr>
+  </tbody>
+</table>
+<p class="body-p">线程池规模设为 CPU 核心数减一，为界面渲染预留一个核心，确保批量处理期间界面持续响应。AI 推理线程单独隔离，因为模型加载占用内存较大且与界面线程的长耗时调用会互相阻塞。</p>
+<h2 id="sec-13">2.5 技术栈总表</h2>
+<table>
+  <thead><tr><th>领域</th><th>选型</th><th>版本策略</th><th>选型理由</th></tr></thead>
+  <tbody>
+    <tr><td>应用壳</td><td>Tauri</td><td>2.x 锁定次版本</td><td>安装包小、内存低、Rust 后端</td></tr>
+    <tr><td>前端框架</td><td>React + TypeScript</td><td>React 18 / TS 5.x</td><td>生态成熟、类型安全</td></tr>
+    <tr><td>状态管理</td><td>Zustand</td><td>稳定版</td><td>轻量、适合中等复杂度状态</td></tr>
+    <tr><td>画布渲染</td><td>Canvas 2D + 矢量图层</td><td>原生 API</td><td>标注可编辑、无额外依赖</td></tr>
+    <tr><td>通用图像库</td><td>Rust image crate</td><td>锁定版本</td><td>常见格式解码性能优异</td></tr>
+    <tr><td>扩展解码</td><td>libheif-rs、libjxl、openjpeg</td><td>随平台预编译</td><td>覆盖 AVIF / HEIC / JXL / JP2</td></tr>
+    <tr><td>RAW 解码</td><td>libraw</td><td>系统或内置</td><td>覆盖主流相机 RAW</td></tr>
+    <tr><td>矢量与文档</td><td>resvg、poppler</td><td>内置</td><td>SVG 栅格化与 PDF 选页转图；PDF 仅读取，不写入</td></tr>
+    <tr><td>OCR</td><td>PaddleOCR 轻量版</td><td>ONNX 模型</td><td>本地推理、中文识别好</td></tr>
+    <tr><td>AI 推理</td><td>ONNX Runtime</td><td>1.17+</td><td>跨平台执行提供者成熟</td></tr>
+    <tr><td>修复模型</td><td>LaMa 轻量版</td><td>ONNX 导出</td><td>上下文填充效果稳定</td></tr>
+    <tr><td>超分模型</td><td>Real-ESRGAN、waifu2x、文字截图轻量模型</td><td>ONNX 导出</td><td>通用、插画与文字截图三场景</td></tr>
+    <tr><td>抠图模型</td><td>RMBG / SAM 轻量版</td><td>ONNX 导出</td><td>主体分割</td></tr>
+    <tr><td>动图编解码</td><td>giflib / libwebp / FFmpeg</td><td>系统或内置</td><td>多格式与帧间优化</td></tr>
+    <tr><td>持久化</td><td>SQLite（rusqlite）</td><td>内置</td><td>零配置、单文件、事务可靠</td></tr>
+    <tr><td>任务调度</td><td>tokio + rayon</td><td>稳定版</td><td>异步编排与并行计算</td></tr>
+    <tr><td>错误传播</td><td>thiserror + anyhow</td><td>稳定版</td><td>分层错误转换</td></tr>
+  </tbody>
+</table>
+<p class="lead">本章给出后端 crate 与前端模块的划分、目录结构、依赖关系与 IPC 接口契约，是开发任务分解的直接依据。</p>
+<h1 id="sec-14">3. 软件结构</h1>
+<h2 id="sec-15">3.1 模块总览</h2>
+<p class="body-p">系统按职责划分为十个后端 crate 与五个前端主视图，具体如下。</p>
+<table>
+  <thead><tr><th>模块</th><th>层级</th><th>职责</th><th>对外接口</th></tr></thead>
+  <tbody>
+    <tr><td>pf-core</td><td>基础</td><td>领域模型、错误类型、配置读写</td><td>类型与 trait</td></tr>
+    <tr><td>pf-storage</td><td>基础</td><td>SQLite 访问、表结构、事务封装</td><td>repository</td></tr>
+    <tr><td>pf-codec</td><td>能力层</td><td>解码器注册、编码决策、质量控制</td><td>decode / encode</td></tr>
+    <tr><td>pf-image</td><td>能力层</td><td>缩放、裁剪、色彩、锐化、降噪</td><td>transform</td></tr>
+    <tr><td>pf-ai</td><td>能力层</td><td>模型管理、推理管线、后端选择</td><td>infer</td></tr>
+    <tr><td>pf-annotation</td><td>能力层</td><td>图层渲染、坐标变换、方案映射</td><td>render_layer</td></tr>
+    <tr><td>pf-animation</td><td>能力层</td><td>帧序列、时间轴、调色板优化</td><td>build_animation</td></tr>
+    <tr><td>pf-rules</td><td>业务层</td><td>规则 AST、条件求值、操作生成</td><td>evaluate</td></tr>
+    <tr><td>pf-scheduler</td><td>业务层</td><td>任务队列、状态机、断点续传</td><td>submit / cancel</td></tr>
+    <tr><td>pf-ipc</td><td>接口层</td><td>Tauri 命令、事件、DTO 定义</td><td>command 集合</td></tr>
+  </tbody>
+</table>
+<h2 id="sec-16">3.2 后端目录结构</h2>
+<pre><code>src-tauri/src/
+├── main.rs                    # 应用入口
+├── lib.rs                     # crate 装配与 Tauri builder
+├── core/
+│   ├── mod.rs
+│   ├── error.rs               # PfError 统一错误枚举
+│   ├── config.rs              # 配置读写与默认值
+│   └── model.rs               # 领域模型定义
+├── codec/
+│   ├── mod.rs
+│   ├── registry.rs            # 解码器注册表
+│   ├── decoder.rs             # 解码器 trait 与实现
+│   ├── encoder.rs             # 编码器与格式能力矩阵
+│   └── quality.rs             # 质量控制与反向压缩
+├── image/
+│   ├── mod.rs
+│   ├── transform.rs           # 缩放、裁剪、旋转
+│   ├── color.rs               # ICC、位深、色调映射
+│   └── enhance.rs             # 锐化与降噪
+├── ai/
+│   ├── mod.rs
+│   ├── pipeline.rs            # 推理管线与模型缓存
+│   ├── model_manager.rs       # 模型下载、校验、版本
+│   ├── inpaint.rs             # 修复推理
+│   ├── superres.rs            # 超分推理与瓦片融合
+│   └── matting.rs             # 抠图推理
+├── annotation/
+│   ├── mod.rs
+│   ├── layer.rs               # 图层数据结构
+│   └── render.rs              # 图层合成
+├── animation/
+│   ├── mod.rs
+│   ├── frame.rs               # 帧序列数据结构
+│   ├── timeline.rs            # 时间轴与播放控制
+│   └── optimize.rs            # 调色板与帧间差分
+├── rules/
+│   ├── mod.rs
+│   ├── ast.rs                 # 条件与操作 AST
+│   ├── eval.rs                # 求值器
+│   └── ops.rs                 # 操作类型定义
+├── scheduler/
+│   ├── mod.rs
+│   ├── job.rs                 # 任务与状态机
+│   ├── worker.rs              # 工作线程与队列
+│   └── persist.rs             # 任务持久化与恢复
+├── storage/
+│   ├── mod.rs
+│   ├── schema.rs              # SQLite 表结构
+│   └── repo.rs                # 数据访问封装
+└── ipc/
+    ├── mod.rs
+    ├── commands.rs            # command 实现
+    ├── events.rs              # 事件定义与推送
+    └── dto.rs                 # 跨边界 DTO</code></pre>
+<h2 id="sec-17">3.3 前端目录结构</h2>
+<pre><code>src/
+├── main.tsx
+├── App.tsx
+├── views/
+│   ├── EditorView.tsx         # 单图编辑工作区
+│   ├── BatchView.tsx          # 批量处理工作区
+│   ├── ConvertView.tsx        # 格式转换工作区
+│   ├── AnimateView.tsx        # 动图制作工作区
+│   └── SettingsView.tsx       # 设置与统计
+├── components/
+│   ├── canvas/
+│   │   ├── ImageCanvas.tsx    # 主画布
+│   │   ├── LayerOverlay.tsx   # 标注图层叠加
+│   │   └── CompareSlider.tsx  # 前后对比滑块
+│   ├── panels/
+│   │   ├── DetectPanel.tsx    # 敏感信息清单
+│   │   ├── LayerPanel.tsx     # 图层列表
+│   │   ├── JobPanel.tsx       # 任务进度
+│   │   └── RecipePanel.tsx    # 配方库
+│   └── common/
+│       ├── ConfirmDialog.tsx  # 合规确认对话框
+│       └── FormatBadge.tsx    # 格式能力标签
+├── hooks/
+│   ├── useIpc.ts              # IPC 调用封装
+│   ├── useJob.ts              # 任务订阅
+│   └── useImageDoc.ts         # 图像文档状态
+├── store/
+│   ├── editor.ts              # 当前编辑状态
+│   ├── recipes.ts             # 配方库状态
+│   └── jobs.ts                # 任务列表状态
+└── types/
+    ├── domain.ts              # 领域类型
+    └── ipc.ts                 # DTO 类型（与后端生成一致）</code></pre>
+<h3 id="sec-18">3.3.1 五个主视图职责划分</h3>
+<table>
+  <thead><tr><th>视图</th><th>核心职责</th><th>主要交互</th><th>不负责</th></tr></thead>
+  <tbody>
+    <tr><td>EditorView</td><td>单图编辑主工作区</td><td>导入、打码、标注、预设、导出</td><td>批量调度细节</td></tr>
+    <tr><td>BatchView</td><td>队列编排与进度跟踪</td><td>配方套用、规则预览、任务监控</td><td>像素级编辑</td></tr>
+    <tr><td>ConvertView</td><td>格式转换与质量控制</td><td>格式选择、体积压缩、前后对比</td><td>标注与图层</td></tr>
+    <tr><td>AnimateView</td><td>动图时间轴与帧编辑</td><td>帧排序、延迟设置、优化导出</td><td>图像修复</td></tr>
+    <tr><td>SettingsView</td><td>配置、模型与统计</td><td>模型下载、缓存清理、统计导出</td><td>任何图像处理</td></tr>
+  </tbody>
+</table>
+<p class="body-p">视图之间通过编辑器状态解耦：用户在任一视图打开的图片以文档标识形式写入 editor store，切换视图时仅传递标识，不传递图像数据，避免多视图持有同一份大图造成内存翻倍。批量任务成功后，BatchView 通过事件通知 EditorView 刷新预览，而非直接修改其状态。</p>
+<h3 id="sec-19">3.3.2 状态分层与数据流</h3>
+<table>
+  <thead><tr><th>状态层</th><th>存储内容</th><th>持久化</th><th>生命周期</th></tr></thead>
+  <tbody>
+    <tr><td>editor</td><td>当前文档标识、选区、工具状态</td><td>否</td><td>会话级</td></tr>
+    <tr><td>recipes</td><td>配方列表与编辑草稿</td><td>是（SQLite）</td><td>跨会话</td></tr>
+    <tr><td>jobs</td><td>任务列表与进度快照</td><td>是（SQLite）</td><td>跨会话</td></tr>
+    <tr><td>settings</td><td>配置项与模型清单</td><td>是（配置 + SQLite）</td><td>跨会话</td></tr>
+  </tbody>
+</table>
+<p class="body-p">数据流严格单向：视图读取 store 并触发 hooks，hooks 调用 IPC 命令，后端通过事件回推结果，hooks 接收事件后更新 store，视图因状态变化重渲染。禁止视图直接修改后端返回之外的 store 字段，所有跨层状态变更均经 hooks 收敛，以便统一处理错误码映射与撤销栈登记。</p>
+<h2 id="sec-20">3.4 模块依赖关系</h2>
+<p class="body-p">依赖遵循单向原则，具体矩阵如下（行依赖列）：</p>
+<table>
+  <thead><tr><th>模块</th><th>core</th><th>storage</th><th>codec</th><th>image</th><th>ai</th><th>annotation</th><th>animation</th><th>rules</th><th>scheduler</th></tr></thead>
+  <tbody>
+    <tr><td>storage</td><td>是</td><td>—</td><td>否</td><td>否</td><td>否</td><td>否</td><td>否</td><td>否</td><td>否</td></tr>
+    <tr><td>codec</td><td>是</td><td>否</td><td>—</td><td>否</td><td>否</td><td>否</td><td>否</td><td>否</td><td>否</td></tr>
+    <tr><td>image</td><td>是</td><td>否</td><td>否</td><td>—</td><td>否</td><td>否</td><td>否</td><td>否</td><td>否</td></tr>
+    <tr><td>ai</td><td>是</td><td>否</td><td>否</td><td>否</td><td>—</td><td>否</td><td>否</td><td>否</td><td>否</td></tr>
+    <tr><td>annotation</td><td>是</td><td>否</td><td>否</td><td>否</td><td>否</td><td>—</td><td>否</td><td>否</td><td>否</td></tr>
+    <tr><td>animation</td><td>是</td><td>否</td><td>是</td><td>是</td><td>否</td><td>是</td><td>—</td><td>否</td><td>否</td></tr>
+    <tr><td>rules</td><td>是</td><td>是</td><td>否</td><td>否</td><td>否</td><td>否</td><td>否</td><td>—</td><td>否</td></tr>
+    <tr><td>scheduler</td><td>是</td><td>是</td><td>是</td><td>是</td><td>是</td><td>是</td><td>是</td><td>是</td><td>—</td></tr>
+    <tr><td>ipc</td><td>是</td><td>是</td><td>是</td><td>是</td><td>是</td><td>是</td><td>是</td><td>是</td><td>是</td></tr>
+  </tbody>
+</table>
+<p class="body-p">基础层（core、storage）仅依赖自身；能力层各 crate 互不依赖，均只依赖基础层；业务层（rules、scheduler）依赖基础层与能力层；接口层（ipc）依赖全部。这一结构使能力层可被单独编译与单元测试。</p>
+<h2 id="sec-21">3.5 IPC 接口设计</h2>
+<p class="body-p">IPC 采用"命令 + 事件"双向模型。命令由前端发起、后端响应；事件由后端推送、前端监听。</p>
+<h3 id="sec-22">3.5.1 命令清单</h3>
+<table>
+  <thead><tr><th>命令</th><th>参数</th><th>返回</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>open_image</td><td>path</td><td>ImageDocDTO</td><td>打开本地图片并建立文档</td></tr>
+    <tr><td>decode_bytes</td><td>bytes, formatHint</td><td>ImageDocDTO</td><td>从剪贴板或内存解码</td></tr>
+    <tr><td>detect_sensitive</td><td>docId, options</td><td>DetectionDTO[]</td><td>运行 OCR 与规则识别</td></tr>
+    <tr><td>apply_mask</td><td>docId, regions, style</td><td>OperationResult</td><td>应用不可逆打码</td></tr>
+    <tr><td>add_annotation</td><td>docId, layer</td><td>LayerDTO</td><td>添加标注图层</td></tr>
+    <tr><td>crop_image</td><td>docId, rect</td><td>OperationResult</td><td>按矩形裁切</td></tr>
+    <tr><td>resize_image</td><td>docId, width, height, algorithm</td><td>OperationResult</td><td>缩放至指定尺寸</td></tr>
+    <tr><td>apply_preset</td><td>docId, presetId</td><td>OperationResult</td><td>套用场景预设</td></tr>
+    <tr><td>render_preview</td><td>docId, width</td><td>base64</td><td>生成预览图</td></tr>
+    <tr><td>convert</td><td>docId, target, options</td><td>OutputDTO</td><td>单图格式转换</td></tr>
+    <tr><td>clear_metadata</td><td>docId, scope</td><td>OperationResult</td><td>清理 EXIF 与 GPS，保留私有标记</td></tr>
+    <tr><td>infer_superres</td><td>docId, scale, modelId</td><td>jobId</td><td>提交超分任务</td></tr>
+    <tr><td>inpaint</td><td>docId, regions, mode</td><td>jobId</td><td>提交修复与去水印任务</td></tr>
+    <tr><td>matting</td><td>docId, options</td><td>jobId</td><td>提交抠图任务</td></tr>
+    <tr><td>build_animation</td><td>frames, timeline, output</td><td>jobId</td><td>提交动图合成</td></tr>
+    <tr><td>run_batch</td><td>recipeId, inputs, options</td><td>jobId</td><td>提交批量任务</td></tr>
+    <tr><td>cancel_job</td><td>jobId</td><td>bool</td><td>取消任务</td></tr>
+    <tr><td>save_recipe</td><td>recipe</td><td>recipeId</td><td>保存配方</td></tr>
+    <tr><td>list_recipes</td><td>无</td><td>RecipeDTO[]</td><td>列出配方</td></tr>
+    <tr><td>rename_output</td><td>docId, pattern</td><td>String</td><td>按变量规则生成输出文件名</td></tr>
+    <tr><td>download_model</td><td>modelId</td><td>jobId</td><td>用户显式下载模型</td></tr>
+    <tr><td>export_metrics</td><td>无</td><td>LocalMetricsDTO</td><td>导出本地匿名统计</td></tr>
+  </tbody>
+</table>
+<h3 id="sec-23">3.5.2 事件清单</h3>
+<table>
+  <thead><tr><th>事件</th><th>载荷</th><th>触发时机</th></tr></thead>
+  <tbody>
+    <tr><td>job:progress</td><td>jobId, percent, stage</td><td>任务阶段推进</td></tr>
+    <tr><td>job:status</td><td>jobId, status</td><td>状态变更</td></tr>
+    <tr><td>job:finished</td><td>jobId, result</td><td>任务完成或失败</td></tr>
+    <tr><td>detect:complete</td><td>docId, detections</td><td>识别完成</td></tr>
+    <tr><td>model:download-progress</td><td>modelId, percent</td><td>模型下载中</td></tr>
+  </tbody>
+</table>
+<h3 id="sec-24">3.5.3 错误码</h3>
+<p class="body-p">统一错误枚举 PfError 覆盖以下类别：InvalidInput（参数非法）、UnsupportedFormat（格式不支持）、DecoderMissing（解码器缺失）、ModelUnavailable（模型未就绪）、InferenceFailed（推理失败）、IoError（文件读写失败）、Cancelled（用户取消）、PermissionDenied（权限不足）、ProtectionViolation（试图处理受保护区域）。每类错误携带上下文信息，前端按类别映射为用户可读提示。上述命令清单覆盖 PRD 第 4.4 节定义的全部十二类操作，其中去水印由 inpaint 承载、AI 放大由 infer_superres 承载，确保单图编辑与批量流水线使用同一套操作语义。</p>
+<h3 id="sec-25">3.5.4 命令契约规范</h3>
+<p class="body-p">全部命令遵循统一契约，分同步命令与异步命令两类：</p>
+<table>
+  <thead><tr><th>契约项</th><th>同步命令</th><th>异步命令</th></tr></thead>
+  <tbody>
+    <tr><td>返回形式</td><td>DTO 或 OperationResult</td><td>jobId</td></tr>
+    <tr><td>结果获取</td><td>命令返回值</td><td>job:finished 事件</td></tr>
+    <tr><td>取消能力</td><td>不支持</td><td>支持 cancel_job</td></tr>
+    <tr><td>进度上报</td><td>无</td><td>job:progress 事件</td></tr>
+    <tr><td>典型命令</td><td>open_image、apply_mask、convert</td><td>infer_superres、inpaint、run_batch</td></tr>
+  </tbody>
+</table>
+<p class="body-p">每条命令在执行前完成三层校验：参数形状校验（DTO 运行时类型检查）、前置条件校验（文档是否存在、模型是否就绪、区域是否在保护名单内）、权限校验（文件路径是否在允许范围）。校验失败返回对应错误码，不产生任何副作用。同步命令的返回值即为最终结果，调用方不得假设可重复执行；异步命令的 jobId 在任务完成后保留 30 天，供结果查询与重试使用。</p>
+<h3 id="sec-26">3.5.5 操作执行器统一语义</h3>
+<p class="body-p">单图命令与批量流水线复用同一个操作执行器，避免两套语义漂移。执行器以 Operation 为输入，按 op_type 分派至能力层的对应实现，返回统一的 OperationResult。批量流水线中的每一步调用与单图命令调用走同一函数入口，差异仅在于批量模式额外传入临时目录与取消标志。</p>
+<p class="body-p">这一设计带来三个直接收益：一是单图验证通过的操作可直接用于批量，降低回归成本；二是错误码与提示在两种模式下完全一致；三是新增操作只需在执行器注册一次，命令清单与配方操作类型同步生效。执行器对保护区域的处理同样统一——任何涉及像素改写的操作在执行前均查询 protection_tags，命中即返回 ProtectionViolation，不区分调用来源。</p>
+<p class="body-p">批量流水线中若包含 infer_superres、inpaint、matting、build_animation 等异步命令，执行器必须在步骤内部等待 job:finished 并将结果转换为同步 OperationResult 后再进入下一步；job:progress 由执行器聚合为批次进度，cancel_job 的取消标志在每次等待前后检查。该包装仅发生在执行器层，单图与批量对外仍使用统一的 OperationResult 语义，避免出现半步骤提交。</p>
+<p class="lead">核心数据结构定义领域对象、规则抽象与持久化表结构，是全系统共享的数据契约。</p>
+<h1 id="sec-27">4. 核心数据结构</h1>
+<h2 id="sec-28">4.1 图像文档</h2>
+<p class="body-p">ImageDoc 是一次编辑会话的核心对象，持有原图引用、图层集合与操作历史，但从不持有被修改的像素副本。</p>
+<table>
+  <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>id</td><td>Uuid</td><td>文档唯一标识</td></tr>
+    <tr><td>source_path</td><td>PathBuf</td><td>原图路径</td></tr>
+    <tr><td>format</td><td>ImageFormat</td><td>探测到的格式</td></tr>
+    <tr><td>width / height</td><td>u32</td><td>原始尺寸</td></tr>
+    <tr><td>layers</td><td>Vec〈Layer〉</td><td>标注图层集合</td></tr>
+    <tr><td>operations</td><td>Vec〈Operation〉</td><td>已应用的操作序列</td></tr>
+    <tr><td>protection_tags</td><td>Vec〈ProtectionTag〉</td><td>从图片私有标记块探测到的打码区域</td></tr>
+    <tr><td>created_at</td><td>DateTime</td><td>创建时间</td></tr>
+  </tbody>
+</table>
+<h2 id="sec-29">4.2 图层对象</h2>
+<p class="body-p">Layer 采用矢量描述，支持矩形、箭头、序号、画笔、文字、马赛克六类。关键字段包括类型、归一化坐标、样式参数、层级与可见性。坐标使用相对原图尺寸的 0 至 1 归一化值，使同一套标注方案可映射到不同尺寸的同类截图。</p>
+<p class="body-p">马赛克图层为预览态视觉标注，不写入原图像素；导出含马赛克标注的图片时必须先烘焙为像素级覆盖并移除对应图层，烘焙后与智能打码采用同一不可逆口径，不进入撤销栈。</p>
+<h2 id="sec-30">4.3 规则 AST</h2>
+<p class="body-p">规则引擎采用"条件 + 操作"的声明式结构，AST 定义如下：</p>
+<ul>
+  <li class="list-item">Condition：field、operator、value 三元组，field 可取宽度、高度、格式、体积、文件名、EXIF 字段；operator 包含 eq、ne、gt、lt、contains、regex。</li>
+  <li class="list-item">ConditionGroup：conditions 数组与 logic（and / or），支持嵌套一层。</li>
+  <li class="list-item">Operation：op_type 与 params，op_type 取 PRD 第 4.4 节定义的十二类。</li>
+  <li class="list-item">Rule：condition_group 与 operations 数组。</li>
+</ul>
+<h2 id="sec-31">4.4 配方 JSON Schema</h2>
+<p class="body-p">配方以 JSON 持久化，结构如下：</p>
+<table>
+  <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>id</td><td>Uuid</td><td>配方标识</td></tr>
+    <tr><td>name</td><td>String</td><td>名称</td></tr>
+    <tr><td>tags</td><td>String[]</td><td>场景标签</td></tr>
+    <tr><td>version</td><td>u32</td><td>版本号，避免旧配方不兼容</td></tr>
+    <tr><td>conditions</td><td>ConditionGroup</td><td>触发条件</td></tr>
+    <tr><td>operations</td><td>Operation[]</td><td>操作序列</td></tr>
+    <tr><td>variables</td><td>Map〈String, String〉</td><td>变量定义</td></tr>
+    <tr><td>created_at</td><td>DateTime</td><td>创建时间</td></tr>
+  </tbody>
+</table>
+<h2 id="sec-32">4.5 帧序列</h2>
+<p class="body-p">FrameSequence 是动图引擎的核心结构，包含 frames 数组与全局时间轴。每帧持有图像数据引用、delay 毫秒数、图层集合与是否被跳过的标记。时间轴持有循环次数、播放方向、全局速度与画布尺寸。</p>
+<h2 id="sec-33">4.6 持久化表结构</h2>
+<table>
+  <thead><tr><th>表名</th><th>主键</th><th>主要字段</th><th>用途</th></tr></thead>
+  <tbody>
+    <tr><td>recipes</td><td>id</td><td>name, tags, version, json, created_at</td><td>配方存储</td></tr>
+    <tr><td>jobs</td><td>id</td><td>type, status, progress, created_at</td><td>任务主记录</td></tr>
+    <tr><td>job_items</td><td>id, job_id</td><td>input_path, output_path, status, error</td><td>单图任务项</td></tr>
+    <tr><td>annotation_sets</td><td>id, doc_hash</td><td>layers_json, protection_json</td><td>标注方案与打码标记缓存</td></tr>
+    <tr><td>model_registry</td><td>id</td><td>name, version, path, sha256</td><td>本地模型清单</td></tr>
+    <tr><td>local_metrics</td><td>date</td><td>counters_json</td><td>每日聚合计数</td></tr>
+    <tr><td>app_settings</td><td>key</td><td>value</td><td>配置项</td></tr>
+  </tbody>
+</table>
+<p class="body-p">任务与任务项分表存储，使断点续传可按单图粒度恢复；本地统计表只存聚合计数，不存任何图片路径或文件名。</p>
+<p class="lead">本章对解码、打码、修复、超分、动图优化、规则求值与反向压缩等关键算法给出可执行的设计说明。</p>
+<h1 id="sec-34">5. 关键算法与流程设计</h1>
+<h2 id="sec-35">5.1 解码决策树</h2>
+<p class="body-p">解码按三层优先级尝试：首先查快速通道（image crate 原生支持），命中即返回；未命中则查扩展解码器注册表（AVIF / HEIC / JXL / JP2）；仍未命中则进入长尾兜底（RAW 走 libraw，文档类走 poppler / resvg）。PDF 仅支持选页转图，不纳入写入路径。三层均失败时返回 DecoderMissing 错误并携带缺失解码器名称，前端据此提示用户，而非笼统显示"不支持"。</p>
+<p class="body-p">解码器注册表采用 trait 对象实现，新增解码器只需实现 Decoder trait 并注册，无需改动上层逻辑。每个解码器在沙箱子进程中运行，超时或崩溃时主进程可回收并记录失败。</p>
+<h2 id="sec-36">5.2 打码流水线</h2>
+<p class="body-p">打码遵循不可逆原则，流水线为：OCR 检测 → 规则匹配 → 置信度排序 → 用户确认 → 像素覆盖 → 元数据清理。</p>
+<ol>
+  <li class="list-item">OCR 输出文本框与初步置信度，规则库对文本内容做正则匹配，两类结果合并去重。</li>
+  <li class="list-item">合并结果按置信度降序呈现，用户逐条确认。</li>
+  <li class="list-item">确认后对指定矩形区域执行像素级覆盖：马赛克模式先降采样再放大，纯色模式直接填充，两种方式均丢弃原像素。</li>
+  <li class="list-item">覆盖操作直接作用于输出缓冲区，原始文件不被修改，且不在内存中保留被覆盖区域的原始副本。</li>
+  <li class="list-item">导出前统一清理 EXIF 与 GPS 字段。</li>
+  <li class="list-item">导出时将打码区域的归一化坐标写入成品图的私有标记块，该标记随文件持久化，使跨会话的后续打开仍能识别。</li>
+  <li class="list-item">去水印模块在加载图片时首先探测私有标记块，对标记区域强制跳过；该机制与标记本身共同构成跨会话的不可逆闭环，详细方案见第 5.9 节。</li>
+</ol>
+<h2 id="sec-37">5.3 内容感知修复双路径</h2>
+<p class="body-p">修复采用快慢双路径，依据是选区所在区域的纹理复杂度（用局部灰度方差衡量）：</p>
+<ul>
+  <li class="list-item">简单背景（方差低于阈值）：使用 Telea 算法从边界向内扩散填充，速度快，适合纯色、渐变背景。</li>
+  <li class="list-item">复杂纹理（方差高于阈值）：调用 LaMa 轻量模型推理，生成自然衔接的填充结果。</li>
+</ul>
+<p class="body-p">两条路径对用户统一呈现为"快速修复"与"精细修复"两档，用户也可手动指定。修复结果与原图并排预览，用户不满意可撤销或切换路径重试。</p>
+<h2 id="sec-38">5.4 超分瓦片推理与融合</h2>
+<p class="body-p">超大图超分采用瓦片切分推理，避免在显存中一次性构建完整输出：</p>
+<ol>
+  <li class="list-item">将输入图切分为固定尺寸瓦片，相邻瓦片保留重叠区（overlap 取 32 像素）。</li>
+  <li class="list-item">每个瓦片独立推理，结果缓存。</li>
+  <li class="list-item">融合阶段对重叠区按距离权重做加权平均，距离瓦片中心越近权重越高，消除拼接缝。</li>
+  <li class="list-item">融合后的完整输出写入临时文件，校验通过后原子移动至输出目录。</li>
+</ol>
+<p class="body-p">模型选择按图像内容自动推荐，用户可手动切换。CPU 后端下若检测到内存不足，自动降低瓦片尺寸并重试一次。</p>
+<h2 id="sec-39">5.5 动图优化算法</h2>
+<p class="body-p">动图体积优化由三步构成：</p>
+<ol>
+  <li class="list-item"><strong>调色板优化</strong>：对 GIF 使用中位切分算法生成 256 色全局调色板；对色彩变化大的帧使用局部调色板，以体积换画质。</li>
+  <li class="list-item"><strong>帧间差分</strong>：相邻帧比较，仅编码变化矩形区域；未变化区域引用上一帧。</li>
+  <li class="list-item"><strong>抽帧降频</strong>：用户可设定目标帧率，系统按时间间隔均匀抽帧；帧延迟按新帧率重算。</li>
+</ol>
+<p class="body-p">优化前后展示体积对比，用户可回退优化。四种动态格式（GIF / APNG / 动态 WebP / 动态 AVIF）共享帧序列数据结构，编码时各自实现，保证帧数与延迟一致。</p>
+<h2 id="sec-40">5.6 规则引擎求值</h2>
+<p class="body-p">规则引擎对配方按"条件求值 → 操作展开 → 变量替换 → 执行"四步处理。条件求值采用短路策略：and 遇假即停，or 遇真即停。操作展开将每条规则的操作序列按条件命中情况合并，保持用户定义的顺序。变量替换支持尺寸、日期、原文件名、序号、EXIF 字段，替换在执行前完成并做非法字符过滤。引擎在执行前对整个配方做静态校验，检查循环依赖与非法参数，校验失败拒绝执行并给出具体字段。</p>
+<h2 id="sec-41">5.7 反向压缩二分算法</h2>
+<p class="body-p">给定目标体积，算法对质量参数做二分搜索：初始区间为 10 至 100，每次取中点编码并测量体积，若体积大于目标则缩小上界，否则提高下界，最多迭代八次。八次内未达标则返回最接近的一次结果并提示用户目标不可达。该算法对 JPEG / WebP / AVIF 适用，对 PNG 则改用量化等级与优化级别组合搜索。</p>
+<h2 id="sec-42">5.8 批量流水线执行</h2>
+<p class="body-p">批量任务以图片为最小粒度，每张图持有独立的流水线实例。执行流程为：</p>
+<ol>
+  <li class="list-item">调度器从队列取出待处理图片，为其创建临时工作目录。</li>
+  <li class="list-item">按操作序列逐步执行，每步输出写入临时目录。</li>
+  <li class="list-item">全部步骤成功后，将最终产物原子移动至输出目录，并更新任务项状态为成功。</li>
+  <li class="list-item">任一步失败则清理临时目录，状态回滚至处理前，任务项标记为失败并进入重试队列。</li>
+  <li class="list-item">进度事件按图片维度上报，前端聚合成总进度。</li>
+</ol>
+<p class="body-p">取消操作时，调度器停止派发新任务，正在执行的任务在当前步骤结束后中断并清理，不产生半成品。</p>
+<h2 id="sec-43">5.9 打码标记的嵌入与探测</h2>
+<p class="body-p">为使打码不可逆承诺在跨会话、跨设备场景下依然成立，打码区域信息以私有标记块的形式随成品图持久化。该设计解决的核心矛盾是：PRD 要求导出前清除 EXIF 与 GPS 等元数据，而保护标记必须保留——二者通过严格区分数据类别来共存。</p>
+<h3 id="sec-44">5.9.1 标记性质与边界</h3>
+<p class="body-p">私有标记块仅记录产品的完整性信息，不包含任何用户数据：标记格式版本、打码区域的归一化坐标数组、打码执行时的应用版本标识。标记不写入文件路径、原文件名、身份信息、时间戳或图片内容摘要，因此与"零外发、无隐性信息泄露"的承诺不冲突。清除元数据的操作范围明确定义为 EXIF、GPS 与用户可填写的 XMP 字段，PixelForge 私有命名空间不在清除之列。</p>
+<h3 id="sec-45">5.9.2 各格式的写入策略</h3>
+<table>
+  <thead><tr><th>目标格式</th><th>写入位置</th><th>键名 / 命名空间</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>PNG / APNG</td><td>私有 tEXt 数据块</td><td>PixelForgeProtected</td><td>无损嵌入，不影响图像像素</td></tr>
+    <tr><td>JPEG / WebP / AVIF / TIFF</td><td>XMP 私有命名空间</td><td>pixelforge:protected</td><td>与标准 XMP 字段并存，不被通用清理工具误删</td></tr>
+    <tr><td>GIF / 其他不支持私有块的格式</td><td>同名侧车文件</td><td>.pfprotect</td><td>降级方案，需向用户明确提示</td></tr>
+  </tbody>
+</table>
+<p class="body-p">侧车文件与图片同目录同名，内容为同一份标记 JSON。若用户移动图片而未携带侧车文件，标记丢失，此时去水印模块按无标记图片处理并显示警告，而非静默跳过保护。</p>
+<h3 id="sec-46">5.9.3 写入时机与探测时机</h3>
+<p class="body-p">写入发生在导出流程的最后一步，位于元数据清理之后、原子移动至输出目录之前，确保标记不被后续步骤覆盖。探测发生在三个时机：打开图片建立 ImageDoc 时、去水印模块加载选区时、批量任务导入队列时。探测结果填入 ImageDoc 的 protection_tags 字段并缓存至 annotation_sets 表，避免重复解析。</p>
+<h3 id="sec-47">5.9.4 保护执行与降级策略</h3>
+<p class="body-p">去水印模块对命中标记的区域强制跳过，用户手动涂抹覆盖该区域时同样被拦截并提示"该区域含打码保护标记，不可还原"。若目标格式不支持私有标记且用户拒绝侧车文件，系统要求二次确认后方可导出无标记成品，并在处理报告中标注该成品不受不可逆保护。图片被第三方工具二次编辑导致标记损坏时，探测模块判定标记无效并提示用户，保护范围按标记的最后可信版本执行。</p>
+<p class="body-p">需要明确的能力边界：该标记是产品内的合规辅助机制，用于防止本产品的去水印功能误还原已打码内容，并非抵抗恶意篡改的安全机制。用户使用外部工具删除标记不属于产品可防范范围，此边界在合规使用提示中一并告知。</p>
+<p class="lead">并发模型明确线程池划分、任务状态机、进度上报与取消机制，保证批量处理期间界面持续响应。</p>
+<h1 id="sec-48">6. 并发与线程模型</h1>
+<h2 id="sec-49">6.1 线程池设计</h2>
+<p class="body-p">常规图像处理使用 rayon 线程池，规模为 CPU 核心数减一（基准设备 6 核时为 5 个 worker）。批量任务被切分为与图片数相等的子任务，由线程池并行消费。AI 推理使用独立的单线程，因为模型实例占用内存较大且 ONNX Runtime 内部已做并行，外部再并行反而降低吞吐。</p>
+<h3 id="sec-50">6.1.1 并发度测算模型</h3>
+<p class="body-p">线程规模与性能指标之间采用如下测算模型，所有数值以基准设备（6 核 CPU、16 GB 内存、无独显、SSD）为准：</p>
+<table>
+  <thead><tr><th>任务类型</th><th>单任务耗时</th><th>并行度</th><th>100 张理论值</th><th>含 IO 预算</th></tr></thead>
+  <tbody>
+    <tr><td>常规截图处理</td><td>0.2 至 0.8 秒</td><td>5 worker</td><td>4 至 16 秒</td><td>10 至 30 秒</td></tr>
+    <tr><td>格式转换</td><td>0.1 至 0.3 秒</td><td>5 worker</td><td>2 至 6 秒</td><td>5 至 15 秒</td></tr>
+    <tr><td>AI 超分</td><td>6 至 9 秒</td><td>1 线程串行</td><td>600 至 900 秒</td><td>不适用</td></tr>
+    <tr><td>动图编码</td><td>2 至 5 秒</td><td>1 线程串行</td><td>不适用</td><td>不适用</td></tr>
+  </tbody>
+</table>
+<p class="body-p">AI 任务采用串行而非并行是刻意取舍：单模型实例约占用 300 至 800 MB 内存，并发多个实例在 16 GB 设备上虽可容纳 2 至 3 个，但 ONNX Runtime 内部已对算子做多线程调度，外部并发会导致核心争抢，实测吞吐反而下降。因此超分与修复任务在批次中串行执行，进度按任务维度上报。</p>
+<p class="body-p">线程池规模公式 "CPU 核心数减一" 在核心数低于 4 时退化为至少 2 个 worker，在核心数高于 16 时上限设为 15，避免超线程环境下的过度订阅。运行时通过系统 API 获取逻辑核心数，用户可在设置中手动覆盖并行度。</p>
+<h2 id="sec-51">6.2 任务状态机</h2>
+<p class="body-p">任务状态包含等待、处理中、成功、失败、已跳过五态，与 PRD 一致，不引入第六种状态。状态变更写入 SQLite，作为断点续传与批量撤销的依据。批次级状态由各任务项状态聚合而成：全部成功为成功，存在失败为部分失败，用户取消时未开始的任务项标记为已跳过、已完成的保留原状态，批次按其聚合结果呈现为成功或部分失败，不单独定义"已取消"批次态。</p>
+<h3 id="sec-52">6.2.1 状态转换规则</h3>
+<p class="body-p">任务项的合法转换如下，未列出的转换一律拒绝并记录警告：</p>
+<table>
+  <thead><tr><th>当前状态</th><th>触发事件</th><th>目标状态</th><th>副作用</th></tr></thead>
+  <tbody>
+    <tr><td>等待</td><td>调度器派发</td><td>处理中</td><td>创建临时目录</td></tr>
+    <tr><td>等待</td><td>用户取消</td><td>已跳过</td><td>无</td></tr>
+    <tr><td>处理中</td><td>流水线全部成功</td><td>成功</td><td>原子移动产物至输出目录</td></tr>
+    <tr><td>处理中</td><td>任一步失败</td><td>失败</td><td>清理临时目录，入重试队列</td></tr>
+    <tr><td>处理中</td><td>用户取消</td><td>失败</td><td>当前步骤后中断，清理临时目录</td></tr>
+    <tr><td>失败</td><td>用户重试</td><td>等待</td><td>重置临时目录</td></tr>
+    <tr><td>成功 / 已跳过</td><td>任何事件</td><td>不变</td><td>终态，不可转换</td></tr>
+  </tbody>
+</table>
+<p class="body-p">成功与已跳过为终态，不可回退；失败可通过用户重试回到等待，重试次数在任务项中记录，超过三次后不再自动重试，仅允许用户手动发起。打码与马赛克烘焙为不可逆操作，不纳入撤销栈，与成功/已跳过终态规则并存。批次级状态不独立存储，每次查询时由任务项状态实时聚合，避免批次态与任务态不一致。取消操作只影响尚未开始的任务项，正在处理的任务项在当前步骤边界检查取消标志后转为失败，不产生半成品。</p>
+<h2 id="sec-53">6.3 进度上报</h2>
+<p class="body-p">进度事件包含阶段名称与百分比。为避免事件风暴，后端以 100 毫秒间隔节流上报，前端收到后更新对应任务项。批量任务的总进度按已完成任务数与当前任务进度加权计算。</p>
+<h2 id="sec-54">6.4 取消与超时</h2>
+<p class="body-p">每个任务持有 AtomicBool 取消标志，各处理步骤在耗时循环定期检查该标志。第三方解码器调用设置超时，超时后终止子进程并记录失败。取消不删除已完成的任务项，用户可选择保留或清理。</p>
+<h2 id="sec-55">6.5 模型实例生命周期</h2>
+<p class="body-p">模型实例是 AI 能力中最昂贵的资源，其生命周期分为加载、就绪、复用与释放四阶段，由 pf-ai 的推理管线统一管理：</p>
+<table>
+  <thead><tr><th>阶段</th><th>触发条件</th><th>行为</th><th>失败处理</th></tr></thead>
+  <tbody>
+    <tr><td>加载</td><td>首次调用某模型</td><td>从本地缓存读取权重，创建 ONNX Session</td><td>文件缺失时提示用户下载</td></tr>
+    <tr><td>就绪</td><td>Session 创建成功</td><td>预热一次小尺寸推理，填充计算图缓存</td><td>预热失败则回退 CPU 后端重试</td></tr>
+    <tr><td>复用</td><td>后续同模型请求</td><td>复用同一 Session，不重复加载</td><td>会话损坏则销毁并重建一次</td></tr>
+    <tr><td>释放</td><td>应用退出或用户清理缓存</td><td>销毁 Session，释放显存与内存</td><td>推理中禁止释放，排队等待</td></tr>
+  </tbody>
+</table>
+<p class="body-p">同一时刻最多驻留两个模型实例，超出时按最近最少使用策略淘汰。之所以限制为两个，是因为修复模型与超分模型常在一条流水线中连续使用，二者常驻可避免反复加载；抠图模型使用频率较低，按需加载即可。</p>
+<p class="body-p">多模型并发请求时不并发加载，而是进入模型加载队列串行处理，避免两个模型同时分配大块内存导致峰值超限。推理任务本身仍可在各自线程执行，但共享 Session 时通过读写锁保证线程安全：同一 Session 的推理调用串行化，不同 Session 可并行。界面在设置页展示当前驻留模型、占用内存与最后使用时间，用户可手动释放任一模型。</p>
+<p class="lead">存储设计规定文件布局、缓存策略与事务边界，确保任务状态可靠且数据不外泄。</p>
+<h1 id="sec-56">7. 存储设计</h1>
+<h2 id="sec-57">7.1 文件布局</h2>
+<p class="body-p">用户数据目录结构如下：</p>
+<pre><code>PixelForge/
+├── config.toml                # 应用配置
+├── data.db                    # SQLite 数据库
+├── models/
+│   ├── builtin/               # 安装包内置模型
+│   └── downloaded/            # 用户显式下载的模型
+├── cache/
+│   ├── thumbnails/            # 缩略图缓存
+│   └── temp/                  # 任务临时目录
+└── exports/                   # 默认导出目录</code></pre>
+<h2 id="sec-58">7.2 缓存策略</h2>
+<p class="body-p">缩略图缓存按原图路径与修改时间的哈希命名，命中则直接读取，未命中则生成。临时目录在任务完成后清理，应用异常退出时下次启动扫描并清理残留。模型缓存由用户管理，设置页提供占用空间展示与清理入口。</p>
+<h2 id="sec-59">7.3 持久化事务</h2>
+<p class="body-p">任务状态更新与任务项结果写入在同一事务中完成，确保崩溃后不出现状态不一致。配方保存采用写临时文件再原子替换的方式，避免写入中断导致配方损坏。</p>
+<h2 id="sec-60">7.4 Repository 模式</h2>
+<p class="body-p">pf-storage 以 Repository 模式封装全部数据访问：每张表对应一个 repository 结构体，对外暴露 trait 接口，业务层仅依赖 trait 而非具体实现。这一隔离使单元测试可用内存数据库替换 SQLite，无需在测试中创建真实文件。Repository 不承担业务判断，只负责增删改查与事务边界，配方版本兼容性等业务语义由 pf-rules 处理。</p>
+<h2 id="sec-61">7.5 Schema 版本与迁移</h2>
+<p class="body-p">数据库通过 PRAGMA user_version 记录 schema 版本。应用启动时读取当前版本，按版本号顺序执行迁移脚本，每个脚本在独立事务中执行，失败则回滚并阻止应用启动，避免在半迁移状态下继续运行。迁移遵循向前兼容原则：新版本 schema 必须能读取旧版本写入的全部合法数据；无法兼容的变更需提供转换函数，并在迁移后校验数据完整性。迁移脚本纳入版本管理，禁止修改已发布的脚本，只能新增。</p>
+<h2 id="sec-62">7.6 并发访问控制</h2>
+<p class="body-p">SQLite 采用 WAL 模式，允许多个读取者与单一写入者并发。写操作在 pf-storage 内部通过互斥锁串行化，避免多业务线程同时写入导致锁竞争升级为错误。读操作不加锁，直接读取一致性快照。批量任务的状态更新频率较高，采用批量合并策略：每 100 毫秒将多个任务项的状态变更合并为一次事务提交，降低写锁占用时间。</p>
+<h2 id="sec-63">7.7 损坏恢复与数据保留</h2>
+<p class="body-p">启动时执行 PRAGMA integrity_check，发现损坏时按三级策略恢复：优先从同目录的 data.db.bak 备份恢复；备份不可用时尝试导出未损坏的表数据并重建数据库；均失败则提示用户并以只读模式启动，禁止继续写入以免扩大损坏。备份在每次成功迁移后与每周首次启动时生成。</p>
+<p class="body-p">数据保留策略为：任务记录保留 30 天，超期在启动时清理并同时删除对应临时产物；配方与标注方案永久保留，除非用户主动删除；本地匿名统计按日聚合，保留 90 天后汇总为月度计数，月度汇总保留 12 个月后删除。所有清理操作记录日志但不上传，用户可在设置中手动触发立即清理。</p>
+<p class="lead">可行性分析从技术、性能、经济、操作、进度与合规六个维度评估方案的落地条件并给出综合结论。</p>
+<h1 id="sec-64">8. 可行性分析</h1>
+<h2 id="sec-65">8.1 技术可行性</h2>
+<table>
+  <thead><tr><th>技术点</th><th>成熟度</th><th>团队掌握度</th><th>风险</th><th>结论</th></tr></thead>
+  <tbody>
+    <tr><td>Tauri 2.x 桌面壳</td><td>高</td><td>中</td><td>中</td><td>可行，需投入学习成本</td></tr>
+    <tr><td>React 画布交互</td><td>高</td><td>高</td><td>低</td><td>可行</td></tr>
+    <tr><td>Rust image 生态</td><td>高</td><td>中</td><td>低</td><td>可行</td></tr>
+    <tr><td>扩展解码器集成</td><td>中</td><td>中</td><td>中</td><td>可行，需处理平台编译</td></tr>
+    <tr><td>PaddleOCR 本地推理</td><td>高</td><td>中</td><td>中</td><td>可行，模型体积需控制</td></tr>
+    <tr><td>ONNX Runtime 多后端</td><td>高</td><td>中</td><td>中</td><td>可行，Linux 仅 CPU</td></tr>
+    <tr><td>LaMa / Real-ESRGAN 部署</td><td>中</td><td>中</td><td>中</td><td>可行，需模型转换与验证</td></tr>
+    <tr><td>FFmpeg 动图处理</td><td>高</td><td>中</td><td>中</td><td>可行，授权需评估</td></tr>
+    <tr><td>SQLite 持久化</td><td>高</td><td>高</td><td>低</td><td>可行</td></tr>
+  </tbody>
+</table>
+<p class="body-p">总体判断：全部关键技术均有成熟开源方案，无需要从零攻克的技术难点。主要挑战在集成复杂度与多平台一致性，而非技术本身不可行。</p>
+<h2 id="sec-66">8.2 性能可行性</h2>
+<p class="body-p">按 PRD 指标进行预算测算：</p>
+<ul>
+  <li class="list-item">单张常规截图纯系统处理：OCR 约 200 至 500 毫秒，标注渲染与编码约 100 至 300 毫秒，合计低于 1 秒，指标可达。</li>
+  <li class="list-item">4x 超分 1080p 图：基准设备（6 核 CPU / 16 GB 内存）轻量模型推理约 6 至 9 秒，满足 10 秒目标；有 GPU 加速平台可低于 2 秒。</li>
+  <li class="list-item">100 张批量转换：在基准设备（6 核 CPU）上线程池为 5 个 worker，按平均每张 200 毫秒计算，理论约 4 秒，加上 IO 开销预计 10 至 30 秒，界面保持响应。完整测算模型见第 6.1.1 节；若批量任务中含 AI 超分，则该部分按单线程串行计入，不适用上述并行预算。</li>
+  <li class="list-item">30 帧动图导出：调色板与帧间差分为主要开销，预计 2 至 5 秒，体积优化率 40% 以上可达。</li>
+</ul>
+<p class="body-p">风险点在于低端设备的大图超分，已通过瓦片切分与轻量模型降级缓解。</p>
+<h2 id="sec-67">8.3 经济可行性</h2>
+<p class="body-p">成本构成估算如下：</p>
+<table>
+  <thead><tr><th>项目</th><th>估算</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>研发人力</td><td>4 人 × 22 周（约 5 个月）</td><td>前端 1、Rust 后端 2、测试 1</td></tr>
+    <tr><td>模型与字体授权</td><td>低</td><td>以开源许可为主，需逐项核验</td></tr>
+    <tr><td>构建与分发</td><td>低</td><td>无服务器成本，仅签名证书费用</td></tr>
+    <tr><td>运维成本</td><td>极低</td><td>无服务端，仅问题响应</td></tr>
+  </tbody>
+</table>
+<p class="body-p">收益方面，产品定位为自用工具与作品集项目，直接经济收益并非首要目标；若走商业化路线，可采用买断制或订阅制，本地优先的隐私卖点具备差异化定价空间。结论：投入可控，经济上可行。</p>
+<h2 id="sec-68">8.4 操作可行性</h2>
+<p class="body-p">产品无需账号、无需联网、安装即用，用户学习成本低。四个预设覆盖常见任务，新手可在无文档情况下完成导出。批量与配方功能面向进阶用户，通过渐进披露不干扰新手。维护方面，解码器插件化与无服务端结构使长期维护成本可控。结论：操作可行。</p>
+<h2 id="sec-69">8.5 进度可行性</h2>
+<p class="body-p">五个里程碑 M1 至 M5 对应 22 周（约 5 个月）的开发周期。关键路径为：架构搭建 → 解码编码 → 打码与标注 → 批量与配方 → AI 能力 → 动图 → 集成测试，其中模型预研自 P2 阶段并行启动，不计入主线串行时长。AI 能力（M4）依赖模型转换与精度验证，是进度的最大不确定性来源。建议在 M2 阶段并行启动模型预研，提前暴露风险。结论：在资源到位前提下可行，但 AI 模块需预留缓冲。</p>
+<h2 id="sec-70">8.6 合规可行性</h2>
+<table>
+  <thead><tr><th>合规项</th><th>结论</th><th>措施</th></tr></thead>
+  <tbody>
+    <tr><td>图片处理零外发</td><td>合规</td><td>架构层无上传路径</td></tr>
+    <tr><td>统计指标</td><td>合规</td><td>默认本地聚合，授权才上报</td></tr>
+    <tr><td>去水印版权</td><td>需用户担责</td><td>每次导出强制权利确认；打码区域以私有标记随图持久化，杜绝跨会话还原</td></tr>
+    <tr><td>模型许可</td><td>需核验</td><td>逐模型确认商用许可，保留清单</td></tr>
+    <tr><td>编解码库许可</td><td>需核验</td><td>FFmpeg 按构建选项选择授权</td></tr>
+    <tr><td>人脸增强</td><td>合规</td><td>限定画质修复，不做识别</td></tr>
+  </tbody>
+</table>
+<p class="body-p">结论：合规风险可控，但模型与编解码库许可必须在发布前逐项核验并形成书面清单。</p>
+<h2 id="sec-71">8.7 可行性综合结论</h2>
+<p class="body-p">综合六个维度，图匠 PixelForge v1.0 具备实施可行性。技术路线成熟、成本可控、合规风险可缓解。核心风险集中在三点：一是 AI 模型的精度与性能在多平台上的一致性，二是多解码器集成带来的构建与维护复杂度，三是模型与编解码库的许可核验。针对前两点，建议在 M2 阶段并行启动模型预研与解码器平台验证；许可核验须在模型选型阶段完成，避免关键路径后段返工。</p>
+<h1 id="sec-72">9. 风险与缓解</h1>
+<table>
+  <thead><tr><th>风险</th><th>类别</th><th>影响</th><th>概率</th><th>缓解措施</th></tr></thead>
+  <tbody>
+    <tr><td>AI 模型效果不达预期</td><td>技术</td><td>高</td><td>中</td><td>多模型备选、保留原图回退、提前预研验证</td></tr>
+    <tr><td>Linux 平台无 GPU 加速</td><td>技术</td><td>中</td><td>高</td><td>CPU 后端保底、界面标注后端、调整预期</td></tr>
+    <tr><td>解码器构建复杂</td><td>技术</td><td>中</td><td>中</td><td>预编译产物、可选插件、CI 多平台验证</td></tr>
+    <tr><td>大图内存溢出</td><td>技术</td><td>中</td><td>中</td><td>瓦片切分、懒解码、内存监控与降级</td></tr>
+    <tr><td>模型许可不明</td><td>合规</td><td>高</td><td>中</td><td>发布前逐项核验、建立许可清单、备选模型</td></tr>
+    <tr><td>去水印被滥用</td><td>合规</td><td>高</td><td>中</td><td>每次导出权利确认、保留操作日志、不提供破解模板</td></tr>
+    <tr><td>进度延期</td><td>进度</td><td>中</td><td>中</td><td>AI 预研并行、里程碑门禁、范围可裁剪</td></tr>
+    <tr><td>功能范围膨胀</td><td>管理</td><td>中</td><td>中</td><td>严格执行 Won't 边界、变更走评审</td></tr>
+  </tbody>
+</table>
+<p class="lead">测试策略定义测试分层、测试集建设与隐私验证方法，作为发布门禁的执行依据。</p>
+<h1 id="sec-73">10. 测试策略</h1>
+<h2 id="sec-74">10.1 测试分层</h2>
+<table>
+  <thead><tr><th>层级</th><th>对象</th><th>方法</th><th>通过标准</th></tr></thead>
+  <tbody>
+    <tr><td>单元测试</td><td>能力层纯函数</td><td>Rust 测试用例</td><td>分支覆盖不低于 70%</td></tr>
+    <tr><td>集成测试</td><td>IPC 命令链路</td><td>前端调用 + 后端桩</td><td>全部命令契约通过</td></tr>
+    <tr><td>算法测试</td><td>打码、修复、超分</td><td>固定测试集</td><td>满足 PRD 验收标准</td></tr>
+    <tr><td>性能测试</td><td>批量与推理</td><td>基准设备压测</td><td>满足性能指标</td></tr>
+    <tr><td>兼容性测试</td><td>三平台</td><td>矩阵环境</td><td>核心流程可用</td></tr>
+    <tr><td>验收测试</td><td>端到端场景</td><td>五个典型场景</td><td>全部走通</td></tr>
+  </tbody>
+</table>
+<h2 id="sec-75">10.2 测试集建设</h2>
+<p class="body-p">建立三类测试集：敏感信息测试图（覆盖 API Key、邮箱、手机号等标准格式）、水印测试图（不少于 100 张，覆盖文字、半透明 Logo、平铺水印及多类背景）、超分测试集（Set5 / Set14 标准集）。测试集纳入版本管理，作为算法回归的基准。</p>
+<h2 id="sec-76">10.3 隐私验证</h2>
+<p class="body-p">通过抓包工具验证图片处理路径零网络请求，仅有模型下载与授权后的匿名统计两个显式独立出口；检查导出文件确认不含 EXIF 与 GPS，同时确认含 PixelForge 私有标记块，若目标格式走侧车文件降级则检查 .pfprotect 文件存在且内容正确；审查源码确认不存在隐式遥测上报路径；回归测试验证重新打开已打码图片后去水印模块跳过标记区域。该项作为发布门禁的强制检查项。</p>
+<h1 id="sec-77">11. 实施路线图</h1>
+<table>
+  <thead><tr><th>阶段</th><th>主要工作</th><th>关键产出</th><th>对应 PRD 里程碑</th><th>前置依赖</th><th>退出标准</th></tr></thead>
+  <tbody>
+    <tr><td>P0</td><td>架构搭建、IPC 骨架、持久化</td><td>可运行空壳、接口契约</td><td>M1 前置</td><td>无</td><td>全部 IPC 命令契约通过集成测试，CI 依赖规则检查通过</td></tr>
+    <tr><td>P1</td><td>打码、标注、场景预设、单图流程</td><td>核心截图流程可用</td><td>M1</td><td>P0</td><td>打码召回率达标，标注可编辑，单图导出全流程走通</td></tr>
+    <tr><td>P2</td><td>解码编码、质量控制</td><td>格式转换可用</td><td>M2</td><td>P0（可与 P1 并行）</td><td>格式矩阵所列格式可解码，有损提示与元数据清理生效</td></tr>
+    <tr><td>P3</td><td>规则引擎、配方、批量调度</td><td>批量出图可用</td><td>M3</td><td>P1、P2</td><td>100 张批次跑通，断点续传与批量撤销可用</td></tr>
+    <tr><td>P4</td><td>AI 管线、修复、超分、抠图</td><td>AI 能力可用</td><td>M4</td><td>P3</td><td>模型预研结论落地，超分与修复效果通过验收基线</td></tr>
+    <tr><td>P5</td><td>动图引擎、代码增强、体验优化</td><td>v1.0 发布</td><td>M5</td><td>P4</td><td>全量验收标准通过，隐私门禁通过，无阻断级缺陷</td></tr>
+  </tbody>
+</table>
+<p class="body-p">关键路径为 P0 → P1 → P3 → P4 → P5，P2 可与 P1 并行以压缩工期。各阶段的退出标准直接引用 PRD 对应里程碑的验收标志，不另设标准，避免出现"阶段通过但产品未达标"的情况。P4 的前置条件中包含模型预研结论——该预研在 P2 阶段并行启动，若结论显示某模型无法在基准设备达到性能目标，须在 P3 结束前完成备选模型替换，否则 P4 将阻塞。</p>
+<p class="body-p">建议在 P2 阶段并行启动模型预研与解码器平台验证，作为关键路径的风险对冲。每个阶段结束设置评审门禁，核心验收标准通过后方可进入下一阶段。</p>
+<h1 id="sec-78">12. 附录：关键设计决策记录</h1>
+<table>
+  <thead><tr><th>编号</th><th>决策</th><th>备选方案</th><th>选择理由</th></tr></thead>
+  <tbody>
+    <tr><td>D1</td><td>Tauri 而非 Electron</td><td>Electron</td><td>安装包小、内存低，符合高频小工具定位</td></tr>
+    <tr><td>D2</td><td>能力层用 Rust</td><td>Node.js / WASM</td><td>解码与推理性能更优，内存可控</td></tr>
+    <tr><td>D3</td><td>标注用矢量图层</td><td>直接改像素</td><td>非破坏性、可编辑、可复用</td></tr>
+    <tr><td>D4</td><td>SQLite 持久化</td><td>JSON 文件</td><td>事务可靠、断点续传需要</td></tr>
+    <tr><td>D5</td><td>模型优先内置</td><td>全部按需下载</td><td>满足开箱离线，体积受限时可选下载</td></tr>
+    <tr><td>D6</td><td>ONNX Runtime 统一推理</td><td>各框架原生</td><td>跨平台一致、模型可复用</td></tr>
+    <tr><td>D7</td><td>打码采用像素覆盖</td><td>可逆蒙版</td><td>保证不可逆，杜绝绕过风险</td></tr>
+    <tr><td>D8</td><td>统计本地聚合</td><td>默认上报</td><td>与零外发定位一致，用户可控</td></tr>
+    <tr><td>D9</td><td>打码标记随图嵌入</td><td>内存操作历史 / 侧车文件</td><td>跨会话持久化，避免还原风险；侧车文件仅在不支持私有标记的格式中降级使用</td></tr>
+  </tbody>
+</table>
+
+<p class="body-p">本说明书与产品需求文档配套使用，后续变更以修订记录为准。</p>
+
+</section>
+</body>
+</html>

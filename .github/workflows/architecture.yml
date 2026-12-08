@@ -1,0 +1,26 @@
+name: architecture-guard
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: 依赖方向与命令契约检查
+        run: python scripts/check_arch.py
+      - name: Rust 工作区检查
+        run: cargo check --workspace --all-targets
+        working-directory: src-tauri
+      - name: Rust 单元测试
+        run: cargo test --workspace
+        working-directory: src-tauri
+      - name: 前端安装与构建
+        run: npm ci && npm run build && npm run lint

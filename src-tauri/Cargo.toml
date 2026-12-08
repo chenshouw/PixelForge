@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[package]
+name = "pixelforge"
+version = "0.1.0"
+description = "图匠 PixelForge 桌面客户端"
+edition = "2021"
+rust-version = "1.77"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+pf-core = { path = "crates/pf-core" }
+pf-storage = { path = "crates/pf-storage" }
+pf-codec = { path = "crates/pf-codec" }
+pf-image = { path = "crates/pf-image" }
+pf-ai = { path = "crates/pf-ai" }
+pf-annotation = { path = "crates/pf-annotation" }
+pf-animation = { path = "crates/pf-animation" }
+pf-rules = { path = "crates/pf-rules" }
+pf-scheduler = { path = "crates/pf-scheduler" }
+pf-ipc = { path = "crates/pf-ipc" }

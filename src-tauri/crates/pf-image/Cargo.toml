@@ -1,0 +1,8 @@
+[package]
+name = "pf-image"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pf-core = { path = "../pf-core" }
+image = { version = "0.25", default-features = false }

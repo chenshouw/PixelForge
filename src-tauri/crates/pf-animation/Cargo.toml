@@ -1,0 +1,10 @@
+[package]
+name = "pf-animation"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pf-core = { path = "../pf-core" }
+pf-codec = { path = "../pf-codec" }
+pf-image = { path = "../pf-image" }
+pf-annotation = { path = "../pf-annotation" }

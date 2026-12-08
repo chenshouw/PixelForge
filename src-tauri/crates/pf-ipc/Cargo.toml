@@ -1,0 +1,26 @@
+[package]
+name = "pf-ipc"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+pf-core = { path = "../pf-core" }
+pf-storage = { path = "../pf-storage" }
+pf-codec = { path = "../pf-codec" }
+pf-image = { path = "../pf-image" }
+pf-ai = { path = "../pf-ai" }
+pf-annotation = { path = "../pf-annotation" }
+pf-animation = { path = "../pf-animation" }
+pf-rules = { path = "../pf-rules" }
+pf-scheduler = { path = "../pf-scheduler" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+base64 = "0.22"
+
+[dev-dependencies]
+tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+toml = "0.8"

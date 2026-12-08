@@ -1,0 +1,7 @@
+[package]
+name = "pf-annotation"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pf-core = { path = "../pf-core" }

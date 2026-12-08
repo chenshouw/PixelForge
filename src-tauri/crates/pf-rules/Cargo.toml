@@ -1,0 +1,11 @@
+[package]
+name = "pf-rules"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pf-core = { path = "../pf-core" }
+pf-storage = { path = "../pf-storage" }
+serde_json = "1"
+regex = "1"
+uuid = "1"

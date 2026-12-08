@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="docx-page-size" content="A4">
+<title>图匠 PixelForge 开发任务清单与排期表</title>
+<style>
+@page { @bottom-center { content: counter(page); } }
+@page cover { @bottom-center { content: none; } }
+section[role="cover"] { page: cover; }
+
+:root {
+  --typography-fontFamily-heading: "微软雅黑", "Microsoft YaHei", sans-serif;
+  --typography-fontFamily-body: "微软雅黑", "Microsoft YaHei", sans-serif;
+  --typography-fontFamily-code: Consolas, "Source Code Pro", monospace;
+  --typography-fontSize-coverTitle: 22pt;
+  --typography-fontSize-coverCategory: 14pt;
+  --typography-fontSize-h1: 20pt;
+  --typography-fontSize-h2: 15pt;
+  --typography-fontSize-h3: 13pt;
+  --typography-fontSize-body: 12pt;
+  --typography-fontSize-small: 9pt;
+  --typography-lineHeight-body: 1.6;
+  --typography-fontWeight-heading: 700;
+  --typography-fontWeight-body: 400;
+  --color-primary: #1565C0;
+  --color-heading: #1A237E;
+  --color-text: #212121;
+  --color-muted: #616161;
+  --color-border: #E0E0E0;
+  --color-surface: #F5F7FA;
+  --color-accent: #00897B;
+  --fs-h1: var(--typography-fontSize-h1);
+  --fs-h2: var(--typography-fontSize-h2);
+  --fs-h3: var(--typography-fontSize-h3);
+  --fs-body: var(--typography-fontSize-body);
+  --fs-small: var(--typography-fontSize-small);
+  --fs-cover-title: var(--typography-fontSize-coverTitle);
+  --fs-cover-cat: var(--typography-fontSize-coverCategory);
+  --ff-heading: var(--typography-fontFamily-heading);
+  --ff-body: var(--typography-fontFamily-body);
+  --ff-mono: var(--typography-fontFamily-code);
+  --lh-body: var(--typography-lineHeight-body);
+  --fw-bold: var(--typography-fontWeight-heading);
+  --fw-normal: var(--typography-fontWeight-body);
+  --spacing-paragraph: 0.75em;
+  --spacing-section: 2.2em;
+  --spacing-block: 1.2em;
+  --page-content-width: 15.6cm;
+}
+
+* { box-sizing: border-box; }
+body { max-width: var(--page-content-width); margin-left: auto; margin-right: auto; font-family: var(--ff-body); font-size: var(--fs-body); line-height: var(--lh-body); color: var(--color-text); }
+
+.cover-category { font-family: var(--ff-heading); font-size: var(--fs-cover-cat); font-weight: var(--fw-bold); color: var(--color-primary); text-align: center; margin-top: 4em; margin-bottom: 1em; }
+.cover-title { font-family: var(--ff-heading); font-size: var(--fs-cover-title); font-weight: var(--fw-bold); color: var(--color-heading); text-align: center; line-height: 1.3; margin-bottom: 0.6em; }
+.cover-subtitle { font-family: var(--ff-body); font-size: var(--fs-h2); color: var(--color-muted); text-align: center; margin-bottom: 3em; }
+.cover-meta { font-family: var(--ff-body); font-size: var(--fs-body); color: var(--color-muted); text-align: center; line-height: 1.9; }
+
+.doc-toc { margin-top: 1em; }
+.toc-title { font-family: var(--ff-heading); font-size: var(--fs-h1); font-weight: var(--fw-bold); color: var(--color-heading); text-align: center; margin-bottom: 1.2em; }
+.toc-list, .toc-list ol, .toc-list ul { list-style: none; list-style-type: none; padding-left: 1.2em; }
+.toc-list { padding-left: 0; }
+.toc-list li { font-family: var(--ff-body); font-size: var(--fs-body); color: var(--color-text); margin-bottom: 0.35em; text-indent: 0; }
+.toc-list a { color: var(--color-primary); text-decoration: none; }
+
+h1 { font-family: var(--ff-heading); font-size: var(--fs-h1); font-weight: var(--fw-bold); color: var(--color-primary); margin-top: var(--spacing-section); margin-bottom: var(--spacing-paragraph); line-height: 1.4; }
+h2 { font-family: var(--ff-heading); font-size: var(--fs-h2); font-weight: var(--fw-bold); color: var(--color-heading); margin-top: var(--spacing-block); margin-bottom: var(--spacing-paragraph); line-height: 1.4; }
+h3 { font-family: var(--ff-heading); font-size: var(--fs-h3); font-weight: var(--fw-bold); color: var(--color-heading); margin-top: var(--spacing-block); margin-bottom: var(--spacing-paragraph); line-height: 1.4; }
+.body-p { font-family: var(--ff-body); font-size: var(--fs-body); line-height: var(--lh-body); color: var(--color-text); text-align: justify; text-indent: 2em; margin-bottom: var(--spacing-paragraph); }
+.list-item { font-family: var(--ff-body); font-size: var(--fs-body); line-height: var(--lh-body); color: var(--color-text); margin-bottom: 0.4em; }
+.executive-summary { margin-top: var(--spacing-block); }
+.callout { border-left: 4px solid var(--color-accent); background: var(--color-surface); padding: 0.8em 1em; margin: var(--spacing-block) 0; font-family: var(--ff-body); font-size: var(--fs-body); color: var(--color-text); }
+
+table { width: 100%; border-collapse: collapse; margin: var(--spacing-block) 0; }
+th, td { font-family: var(--ff-body); font-size: var(--fs-small); color: var(--color-text); border: 1px solid var(--color-border); padding: 0.5em 0.7em; text-align: left; vertical-align: top; }
+th { font-family: var(--ff-heading); font-weight: var(--fw-bold); color: var(--color-heading); background: var(--color-surface); }
+code { font-family: var(--ff-mono); font-size: var(--fs-small); }
+pre { font-family: var(--ff-mono); font-size: var(--fs-small); background: var(--color-surface); border: 1px solid var(--color-border); padding: 0.8em 1em; margin: var(--spacing-block) 0; line-height: 1.45; white-space: pre-wrap; }
+pre code { font-family: var(--ff-mono); font-size: var(--fs-small); }
+.lead { font-family: var(--ff-body); font-size: var(--fs-body); line-height: var(--lh-body); color: var(--color-text); text-align: justify; text-indent: 2em; margin-bottom: var(--spacing-paragraph); }
+
+</style>
+</head>
+<body>
+
+<section role="cover">
+  <p class="cover-category">项目计划 · 任务清单与排期</p>
+  <p class="cover-title">图匠 PixelForge<br>开发任务清单与排期表</p>
+  <p class="cover-subtitle">基于详细设计说明书 v1.3 的任务拆解与排期</p>
+  <p class="cover-meta">上游文档：图匠 PixelForge 详细设计说明书 v1.3<br>产品形态：跨平台桌面应用（Windows / macOS / Linux）<br>目标版本：v1.0<br>文档状态：评审修订稿 v0.2<br>日期：2026 年 12 月 8 日</p>
+</section>
+
+<section role="cover">
+<nav class="doc-toc" aria-label="文档目录">
+  <p class="toc-title">目录</p>
+  <ol class="toc-list">
+    <li><a href="#sec-1">执行摘要</a></li>
+    <li><a href="#sec-2">1. 编制说明</a></li>
+    <li><a href="#sec-3">1.1 目的与依据</a></li>
+    <li><a href="#sec-4">1.2 估算假设</a></li>
+    <li><a href="#sec-5">1.3 任务编号与角色约定</a></li>
+    <li><a href="#sec-6">2. 任务清单总览</a></li>
+    <li><a href="#sec-7">2.1 阶段与人日分布</a></li>
+    <li><a href="#sec-8">2.2 角色负载</a></li>
+    <li><a href="#sec-9">3. 分阶段任务清单</a></li>
+    <li><a href="#sec-10">3.1 P0 架构奠基</a></li>
+    <li><a href="#sec-11">3.2 P1 核心截图流程</a></li>
+    <li><a href="#sec-12">3.3 P2 格式转换（与 P1 并行）</a></li>
+    <li><a href="#sec-13">3.4 P3 批量与配方</a></li>
+    <li><a href="#sec-14">3.5 P4 AI 能力（预研自 W6 在 P2 期并行启动，主线 W13-W18）</a></li>
+    <li><a href="#sec-15">3.6 P5 动图与发布</a></li>
+    <li><a href="#sec-16">4. 依赖关系与关键路径</a></li>
+    <li><a href="#sec-17">4.1 依赖规则</a></li>
+    <li><a href="#sec-18">4.2 关键路径</a></li>
+    <li><a href="#sec-19">4.3 并行机会</a></li>
+    <li><a href="#sec-20">5. 排期表</a></li>
+    <li><a href="#sec-21">5.1 周级排期</a></li>
+    <li><a href="#sec-22">5.2 里程碑与门禁</a></li>
+    <li><a href="#sec-23">5.3 缓冲与风险</a></li>
+    <li><a href="#sec-24">6. 任务与需求追溯矩阵</a></li>
+    <li><a href="#sec-25">7. 交付与验收约定</a></li>
+  </ol>
+</nav>
+</section>
+
+<section role="body" data-page-restart="1">
+<table>
+  <thead><tr><th>项目</th><th>内容</th></tr></thead>
+  <tbody>
+    <tr><td>产品名称</td><td>图匠 PixelForge</td></tr>
+    <tr><td>文档类型</td><td>开发任务清单与排期表</td></tr>
+    <tr><td>上游文档</td><td>图匠 PixelForge 详细设计说明书 v1.3</td></tr>
+    <tr><td>目标版本</td><td>v1.0（首个正式版）</td></tr>
+    <tr><td>计划周期</td><td>22 周（约 5 个月）</td></tr>
+    <tr><td>团队配置</td><td>4 人：前端 1、Rust 后端 2、测试 1</td></tr>
+    <tr><td>文档状态</td><td>评审修订稿 v0.2</td></tr>
+  </tbody>
+</table>
+<p class="body-p"><strong>修订记录</strong></p>
+<table>
+  <thead><tr><th>版本</th><th>日期</th><th>修订内容</th><th>修订人</th></tr></thead>
+  <tbody>
+    <tr><td>v0.2</td><td>2026-12-08</td><td>整体评审修订：修正关键路径人日与并行链口径、补全门禁依赖、明确代码截图增强为非门禁、补本地匿名统计任务、对齐范围追溯与 M4 处置</td><td>项目团队</td></tr>
+  </tbody>
+</table>
+<div class="executive-summary">
+<h1 id="sec-1">执行摘要</h1>
+<p class="body-p">本计划基于详细设计说明书 v1.3 的阶段划分与关键路径，将开发工作拆解为 59 项可执行任务，按 P0 至 P5 六个阶段组织，总工作量约 297 人日。任务粒度到模块或界面组件级别，每项均标注前置依赖、责任角色、工作量与验收要点，可直接用于排期、认领与进度跟踪。最长串行关键路径为 93 人日，在 W1 至 W21 内完成，W22 保留为发布缓冲；P2 与 P1 并行启动，模型预研自 W6 在 P2 阶段并行进入 P4，以避免 AI 能力成为后段阻塞。代码截图增强为 Could 级非门禁任务，可顺延。</p>
+<table>
+  <thead><tr><th>计划维度</th><th>关键数据</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>任务总数</td><td>59 项</td><td>P0 至 P5 六阶段</td></tr>
+    <tr><td>总工作量</td><td>约 297 人日</td><td>含设计、编码、自测与文档</td></tr>
+    <tr><td>计划周期</td><td>22 周</td><td>4 人团队，关键路径驱动</td></tr>
+    <tr><td>里程碑</td><td>M1 至 M5</td><td>对应 W9 / W11 / W14 / W18 / W22</td></tr>
+    <tr><td>关键路径</td><td>P0→P1→P3→P4→P5，最长串行链 93 人日</td><td>任一延误直接影响发布</td></tr>
+  </tbody>
+</table>
+<p class="body-p">需在启动前确认的两项前置条件：模型预研须在 P2 阶段完成可行性结论，解码器多平台构建须在 CI 中验证通过。若任一条件不成立，应在 P3 结束前启用备选方案，否则 P4 或 P5 将阻塞。</p>
+</div>
+<h1 id="sec-2">1. 编制说明</h1>
+<h2 id="sec-3">1.1 目的与依据</h2>
+<p class="body-p">本计划将 SDD v1.3 的阶段路线图转化为可认领、可跟踪的开发任务。编制依据包括 SDD 的十个后端 crate 划分、22 个 IPC 命令清单、十二类操作执行器、关键路径分析与里程碑退出标准，以及 PRD v0.6 的九大功能模块与验收标准。任务验收要点直接引用对应文档的验收标志，不另设标准。</p>
+<h2 id="sec-4">1.2 估算假设</h2>
+<ul>
+  <li class="list-item">工作量单位为一人一日，含设计、编码、自测与必要文档，不含评审等待、返工与假期。</li>
+  <li class="list-item">团队为 4 人核心配置：前端 1 人、Rust 后端 2 人、测试 1 人；角色可一人多岗，但关键路径任务不得兼任。</li>
+  <li class="list-item">以 22 周为计划周期，每周 5 个工作日；最长串行关键路径按任务依赖重算为 93 人日，在 W1 至 W21 内完成，末周 W22 为发布缓冲。</li>
+  <li class="list-item">第三方解码器与 AI 模型采用成熟开源方案，假设无许可障碍与重大技术不可行点。</li>
+  <li class="list-item">若模型预研结论显示基准设备无法达到性能目标，T-044 的瓦片融合方案需重新评估，预留 5 人日返工。</li>
+</ul>
+<h2 id="sec-5">1.3 任务编号与角色约定</h2>
+<p class="body-p">任务编号采用 T-001 至 T-059，按阶段顺序递增，编号不因排期调整而改变。角色分为后端（BE）、前端（FE）与测试（QA）三类；模型预研由后端承担并引入算法评审。依赖关系列为前置任务编号数组，全部任务仅依赖同阶段或更早阶段的任务，禁止反向依赖。</p>
+<h1 id="sec-6">2. 任务清单总览</h1>
+<h2 id="sec-7">2.1 阶段与人日分布</h2>
+<table>
+  <thead><tr><th>阶段</th><th>主题</th><th>任务数</th><th>工作量</th><th>起止周</th><th>对应里程碑</th></tr></thead>
+  <tbody>
+    <tr><td>P0</td><td>架构奠基</td><td>8</td><td>28 人日</td><td>W1-W3</td><td>M1 前置</td></tr>
+    <tr><td>P1</td><td>核心截图流程</td><td>13</td><td>65 人日</td><td>W4-W9</td><td>M1</td></tr>
+    <tr><td>P2</td><td>格式转换（与 P1 并行）</td><td>8</td><td>40 人日</td><td>W6-W11</td><td>M2</td></tr>
+    <tr><td>P3</td><td>批量与配方</td><td>10</td><td>55 人日</td><td>W10-W14</td><td>M3</td></tr>
+    <tr><td>P4</td><td>AI 能力（预研在 P2 期启动）</td><td>10</td><td>58 人日</td><td>W13-W18</td><td>M4</td></tr>
+    <tr><td>P5</td><td>动图与发布</td><td>10</td><td>51 人日</td><td>W17-W22</td><td>M5</td></tr>
+    <tr><td>合计</td><td>—</td><td>59</td><td>297 人日</td><td>W1-W22</td><td>M1-M5</td></tr>
+  </tbody>
+</table>
+<h2 id="sec-8">2.2 角色负载</h2>
+<table>
+  <thead><tr><th>角色</th><th>工作量</th><th>阶段分布</th><th>负载说明</th></tr></thead>
+  <tbody>
+    <tr><td>后端（BE）</td><td>213 人日</td><td>P0-P5 全程</td><td>关键路径主力，负载最高，需保证 2 人稳定投入</td></tr>
+    <tr><td>前端（FE）</td><td>52 人日</td><td>P0、P1、P2、P3、P4、P5</td><td>阶段性集中，空档期承担体验优化与联调</td></tr>
+    <tr><td>测试（QA）</td><td>32 人日</td><td>各阶段验收门禁</td><td>前置准备与测试集建设可提前，验收期集中投入</td></tr>
+  </tbody>
+</table>
+<p class="body-p">后端岗位负载最高，是排期瓶颈；前端与测试在阶段间存在空档，建议前端在 P2 空档期提前介入格式转换界面，测试在 P3 阶段提前编写批量与 AI 能力的测试用例，以平滑负载。</p>
+<h1 id="sec-9">3. 分阶段任务清单</h1>
+<h2 id="sec-10">3.1 P0 架构奠基</h2>
+<table>
+  <thead><tr><th>编号</th><th>任务名称</th><th>角色</th><th>前置依赖</th><th>人日</th><th>交付物</th><th>验收要点</th></tr></thead>
+  <tbody>
+    <tr><td>T-001</td><td>仓库与工程初始化</td><td>后端</td><td>无</td><td>3</td><td>Cargo workspace、Tauri builder、React 脚手架</td><td>三平台空壳可构建启动</td></tr>
+    <tr><td>T-002</td><td>pf-core 领域模型与错误枚举</td><td>后端</td><td>T-001</td><td>4</td><td>ImageDoc/Layer/Recipe 类型、PfError</td><td>类型覆盖 PRD 全部领域对象</td></tr>
+    <tr><td>T-003</td><td>pf-storage 表结构与 Repository</td><td>后端</td><td>T-002</td><td>4</td><td>七张表、Repository trait</td><td>单元测试可用内存库替换</td></tr>
+    <tr><td>T-004</td><td>Schema 版本迁移框架</td><td>后端</td><td>T-003</td><td>3</td><td>PRAGMA user_version、迁移脚本</td><td>旧版本数据可向前兼容读取</td></tr>
+    <tr><td>T-005</td><td>IPC 命令与事件骨架</td><td>后端</td><td>T-002</td><td>4</td><td>22 命令签名、5 事件、DTO</td><td>前端可调用全部命令桩</td></tr>
+    <tr><td>T-006</td><td>前端五视图骨架与状态分层</td><td>前端</td><td>T-005</td><td>4</td><td>五视图、editor/recipes/jobs/store</td><td>视图切换不传递图像数据</td></tr>
+    <tr><td>T-007</td><td>CI 流水线与依赖规则检查</td><td>后端</td><td>T-001</td><td>3</td><td>构建/测试/clippy/依赖图扫描</td><td>违规依赖导致构建失败</td></tr>
+    <tr><td>T-008</td><td>测试框架与测试集初始化</td><td>测试</td><td>T-001</td><td>3</td><td>测试框架、三类测试集骨架</td><td>测试集纳入版本管理</td></tr>
+  </tbody>
+</table>
+<h2 id="sec-11">3.2 P1 核心截图流程</h2>
+<table>
+  <thead><tr><th>编号</th><th>任务名称</th><th>角色</th><th>前置依赖</th><th>人日</th><th>交付物</th><th>验收要点</th></tr></thead>
+  <tbody>
+    <tr><td>T-009</td><td>pf-image 基础图像操作</td><td>后端</td><td>T-002</td><td>5</td><td>缩放、裁剪、色彩、锐化降噪</td><td>分块处理大图内存稳定</td></tr>
+    <tr><td>T-010</td><td>解码决策树与快速通道</td><td>后端</td><td>T-009</td><td>4</td><td>image crate 解码、决策树</td><td>三层降级顺序正确</td></tr>
+    <tr><td>T-011</td><td>沙箱子进程与超时控制</td><td>后端</td><td>T-010</td><td>4</td><td>子进程封装、超时终止</td><td>解码器崩溃不影响主进程</td></tr>
+    <tr><td>T-012</td><td>OCR 引擎集成</td><td>后端</td><td>T-010</td><td>7</td><td>PaddleOCR ONNX 本地推理</td><td>识别召回率不低于 95%</td></tr>
+    <tr><td>T-013</td><td>敏感信息规则库与置信度排序</td><td>后端</td><td>T-012</td><td>5</td><td>正则规则、自定义词表、排序</td><td>标准格式字段全部命中</td></tr>
+    <tr><td>T-014</td><td>打码执行器与像素级覆盖</td><td>后端</td><td>T-013</td><td>4</td><td>马赛克/纯色覆盖、不可逆</td><td>原内容不可通过产品还原</td></tr>
+    <tr><td>T-015</td><td>打码标记嵌入与探测</td><td>后端</td><td>T-014、T-003</td><td>7</td><td>私有标记块、侧车文件降级</td><td>跨会话跳过已打码区域</td></tr>
+    <tr><td>T-016</td><td>pf-annotation 图层模型与渲染</td><td>后端</td><td>T-009</td><td>5</td><td>六类矢量图层、坐标归一化</td><td>方案可跨尺寸映射</td></tr>
+    <tr><td>T-017</td><td>画布编辑器与标注交互</td><td>前端</td><td>T-016</td><td>8</td><td>ImageCanvas、LayerOverlay</td><td>标注可编辑、原图不变</td></tr>
+    <tr><td>T-018</td><td>敏感信息清单面板与确认</td><td>前端</td><td>T-013</td><td>4</td><td>DetectPanel、逐条确认</td><td>未确认项不应用打码</td></tr>
+    <tr><td>T-019</td><td>场景预设四种样式</td><td>后端</td><td>T-009</td><td>4</td><td>博客/README/PPT/群聊预设</td><td>四预设输出可区分</td></tr>
+    <tr><td>T-020</td><td>单图导出与元数据清理</td><td>后端</td><td>T-015</td><td>4</td><td>导出流程、EXIF/GPS 清理</td><td>无隐性元数据残留</td></tr>
+    <tr><td>T-021</td><td>M1 集成验收</td><td>测试</td><td>T-017、T-018、T-019、T-020（并覆盖 T-009 至 T-016 的传递依赖）</td><td>4</td><td>单图流程验收报告</td><td>全流程走通、召回率达标</td></tr>
+  </tbody>
+</table>
+<h2 id="sec-12">3.3 P2 格式转换（与 P1 并行）</h2>
+<table>
+  <thead><tr><th>编号</th><th>任务名称</th><th>角色</th><th>前置依赖</th><th>人日</th><th>交付物</th><th>验收要点</th></tr></thead>
+  <tbody>
+    <tr><td>T-022</td><td>扩展解码器集成</td><td>后端</td><td>T-010</td><td>7</td><td>AVIF/HEIC/JXL/JP2 解码</td><td>扩展格式均可解码</td></tr>
+    <tr><td>T-023</td><td>长尾兜底解码</td><td>后端</td><td>T-010</td><td>7</td><td>libraw/poppler/resvg</td><td>RAW/PSD 可读出转通用格式</td></tr>
+    <tr><td>T-024</td><td>编码器与格式能力矩阵</td><td>后端</td><td>T-022</td><td>4</td><td>格式能力矩阵、合法目标过滤</td><td>双向与仅读格式区分正确</td></tr>
+    <tr><td>T-025</td><td>质量控制（透明通道/ICC/位深/帧）</td><td>后端</td><td>T-024</td><td>6</td><td>有损提示、色彩管理、帧保留</td><td>有损转换前必有明确提示</td></tr>
+    <tr><td>T-026</td><td>反向压缩二分算法</td><td>后端</td><td>T-025</td><td>4</td><td>质量参数二分搜索</td><td>八次迭代内达标或明确提示</td></tr>
+    <tr><td>T-027</td><td>文件夹监视</td><td>后端</td><td>T-024</td><td>3</td><td>watched 目录、自动转换</td><td>新文件按规则输出</td></tr>
+    <tr><td>T-028</td><td>前后对比滑块与格式标签</td><td>前端</td><td>T-024</td><td>5</td><td>CompareSlider、FormatBadge</td><td>对比显示尺寸体积耗时</td></tr>
+    <tr><td>T-029</td><td>M2 集成验收</td><td>测试</td><td>T-025、T-027、T-028</td><td>4</td><td>格式转换验收报告</td><td>矩阵所列格式可解码</td></tr>
+  </tbody>
+</table>
+<h2 id="sec-13">3.4 P3 批量与配方</h2>
+<table>
+  <thead><tr><th>编号</th><th>任务名称</th><th>角色</th><th>前置依赖</th><th>人日</th><th>交付物</th><th>验收要点</th></tr></thead>
+  <tbody>
+    <tr><td>T-030</td><td>pf-rules AST 与求值器</td><td>后端</td><td>T-002、T-021（M1 门禁）</td><td>7</td><td>Condition/Operation AST、短路求值</td><td>静态校验拒绝非法参数</td></tr>
+    <tr><td>T-031</td><td>操作执行器统一语义</td><td>后端</td><td>T-014、T-019、T-024、T-030</td><td>7</td><td>12 类操作统一入口</td><td>单图与批量结果一致</td></tr>
+    <tr><td>T-032</td><td>pf-scheduler 队列与五态状态机</td><td>后端</td><td>T-003</td><td>7</td><td>任务队列、状态转换规则</td><td>状态写入 SQLite</td></tr>
+    <tr><td>T-033</td><td>断点续传与原子操作</td><td>后端</td><td>T-032</td><td>6</td><td>临时目录、原子移动、恢复</td><td>失败无半成品</td></tr>
+    <tr><td>T-034</td><td>批量撤销栈</td><td>后端</td><td>T-033</td><td>4</td><td>命令模式撤销、整批回退</td><td>一次撤销回到处理前</td></tr>
+    <tr><td>T-035</td><td>配方 CRUD 与导入导出</td><td>后端</td><td>T-030、T-003</td><td>4</td><td>配方持久化、JSON 导入导出</td><td>跨设备配方可复用</td></tr>
+    <tr><td>T-036</td><td>批量视图与进度面板</td><td>前端</td><td>T-032</td><td>8</td><td>BatchView、JobPanel</td><td>进度节流、失败可重试</td></tr>
+    <tr><td>T-037</td><td>规则预览与配方库界面</td><td>前端</td><td>T-035</td><td>5</td><td>RecipePanel、代表图预演</td><td>执行前可预演确认</td></tr>
+    <tr><td>T-038</td><td>处理报告与 CSV 导出</td><td>后端</td><td>T-033</td><td>3</td><td>成功失败统计、体积变化</td><td>报告可导出 CSV</td></tr>
+    <tr><td>T-039</td><td>M3 集成验收</td><td>测试</td><td>T-034、T-036、T-037、T-038</td><td>4</td><td>批量验收报告</td><td>100 张批次跑通</td></tr>
+  </tbody>
+</table>
+<h2 id="sec-14">3.5 P4 AI 能力（预研自 W6 在 P2 期并行启动，主线 W13-W18）</h2>
+<table>
+  <thead><tr><th>编号</th><th>任务名称</th><th>角色</th><th>前置依赖</th><th>人日</th><th>交付物</th><th>验收要点</th></tr></thead>
+  <tbody>
+    <tr><td>T-040</td><td>模型预研与 ONNX 转换验证（P2 启动、P4 验收）</td><td>后端</td><td>T-007</td><td>10</td><td>模型转换、基准设备测试报告</td><td>性能目标可达或确定备选</td></tr>
+    <tr><td>T-041</td><td>ONNX Runtime 推理管线</td><td>后端</td><td>T-040</td><td>7</td><td>Session 管理、执行提供者选择</td><td>Windows/macOS/Linux 可推理</td></tr>
+    <tr><td>T-042</td><td>模型管理器</td><td>后端</td><td>T-041</td><td>5</td><td>下载、校验、缓存、版本</td><td>显式下载、缓存可清理</td></tr>
+    <tr><td>T-043</td><td>修复双路径</td><td>后端</td><td>T-041、T-014</td><td>7</td><td>Telea + LaMa、质量分级</td><td>修复无重复纹理色块</td></tr>
+    <tr><td>T-044</td><td>超分瓦片推理与融合</td><td>后端</td><td>T-041、T-009</td><td>7</td><td>瓦片切分、加权融合</td><td>无拼接缝、10 秒内完成</td></tr>
+    <tr><td>T-045</td><td>抠图与分割</td><td>后端</td><td>T-041</td><td>6</td><td>RMBG/SAM 本地推理</td><td>主体分离、边缘细化</td></tr>
+    <tr><td>T-046</td><td>人脸增强与像素艺术模式</td><td>后端</td><td>T-044</td><td>3</td><td>人脸画质修复、最近邻模式</td><td>不做身份识别</td></tr>
+    <tr><td>T-047</td><td>AI 面板与模型设置</td><td>前端</td><td>T-042</td><td>5</td><td>模型驻留展示、释放入口</td><td>用户可管理模型</td></tr>
+    <tr><td>T-048</td><td>AI 算法测试集与效果基线</td><td>测试</td><td>T-040</td><td>4</td><td>Set5/Set14、水印测试集</td><td>基线可复现</td></tr>
+    <tr><td>T-049</td><td>M4 集成验收</td><td>测试</td><td>T-042、T-043、T-044、T-045、T-046、T-048</td><td>4</td><td>AI 能力验收报告</td><td>效果通过验收基线</td></tr>
+  </tbody>
+</table>
+<h2 id="sec-15">3.6 P5 动图与发布</h2>
+<table>
+  <thead><tr><th>编号</th><th>任务名称</th><th>角色</th><th>前置依赖</th><th>人日</th><th>交付物</th><th>验收要点</th></tr></thead>
+  <tbody>
+    <tr><td>T-050</td><td>pf-animation 帧序列与时间轴</td><td>后端</td><td>T-024、T-049（M4 门禁）</td><td>5</td><td>FrameSequence、时间轴结构</td><td>帧与延迟数据结构完整</td></tr>
+    <tr><td>T-051</td><td>调色板优化与帧间差分</td><td>后端</td><td>T-050</td><td>7</td><td>中位切分、变化区域编码</td><td>体积优化率不低于 40%</td></tr>
+    <tr><td>T-052</td><td>抽帧降频与多格式编码</td><td>后端</td><td>T-051</td><td>5</td><td>四动态格式编码</td><td>帧数与延迟保持一致</td></tr>
+    <tr><td>T-053</td><td>MP4 导出与帧提取</td><td>后端</td><td>T-050、T-011</td><td>4</td><td>视频导出、单帧导出</td><td>MP4 按视频单独验收</td></tr>
+    <tr><td>T-054</td><td>动图时间轴界面</td><td>前端</td><td>T-050</td><td>8</td><td>AnimateView、帧编辑交互</td><td>帧序可调、延迟可设</td></tr>
+    <tr><td>T-055</td><td>代码截图增强（Could 级，非门禁）</td><td>后端</td><td>T-012</td><td>5</td><td>语法高亮、终端重绘</td><td>代码与终端可区分</td></tr>
+    <tr><td>T-056</td><td>体验优化与渐进披露</td><td>前端</td><td>T-017、T-036、T-054</td><td>5</td><td>提示、默认收起、引导</td><td>新手无需文档可用</td></tr>
+    <tr><td>T-057</td><td>隐私门禁验证</td><td>测试</td><td>T-015、T-020、T-042、T-059</td><td>4</td><td>抓包、元数据、保护标记检查</td><td>零外发、标记随图保留</td></tr>
+    <tr><td>T-058</td><td>全量验收与 v1.0 发布</td><td>测试</td><td>T-049、T-052、T-056、T-057（T-055 为可顺延的非门禁任务）</td><td>5</td><td>发布验收报告、安装包</td><td>无阻断级缺陷</td></tr>
+    <tr><td>T-059</td><td>本地匿名统计与导出</td><td>后端</td><td>T-032、T-042</td><td>3</td><td>local_metrics 读写、导出接口</td><td>默认零上报、授权路径可验证</td></tr>
+  </tbody>
+</table>
+<h1 id="sec-16">4. 依赖关系与关键路径</h1>
+<h2 id="sec-17">4.1 依赖规则</h2>
+<p class="body-p">任务依赖遵循四条规则：一是仅依赖同阶段已列在前或更早阶段的任务，禁止反向依赖；二是每个里程碑门禁任务依赖该阶段全部核心交付任务（含传递依赖），未通过不得进入下一阶段；三是跨阶段依赖必须经由里程碑门禁，不允许绕过门禁直接开始后续阶段任务；四是预研类任务例外——T-040 仅依赖 T-007，自 W6 在 P2 阶段并行启动，其结论须在 M2 门禁复核、在 M4 门禁验收，未通过不得进入 P4 主线。T-031 操作执行器是依赖最密集的任务，同时依赖 T-014 打码、T-019 预设、T-024 编码与 T-030 规则，须在四项完成后方可启动。</p>
+<h2 id="sec-18">4.2 关键路径</h2>
+<p class="body-p">按任务依赖与并行关系重算，最长串行链为 T-001 → T-002 → T-009 → T-010 → T-013 → T-014 → T-015 → T-021（M1）→ T-030 → T-031 → T-032 → T-033 → T-039（M3）→ T-049（M4）→ T-050 → T-051 → T-052 → T-058（M5），累计约 93 人日。原文"190 人日"为误记，且原路径把自 W6 并行启动的 T-040 → T-041 → T-043/T-046 预研链错误串入主链；预研链与 P3 并行推进，在 M4 门禁汇合，不计入最长串行链。93 人日可在 W1 至 W21 的 105 个工作日内完成，W22 保留为发布缓冲。</p>
+<p class="body-p">关键路径上的任务不得延期。若 T-012 OCR 识别召回率未达标，T-013 与 T-014 将顺延，进而影响 M1；此时应启用自定义词表与人工复核作为临时补偿，不阻塞后续任务启动。</p>
+<h2 id="sec-19">4.3 并行机会</h2>
+<ul>
+  <li class="list-item">P2 格式转换与 P1 核心流程并行：二者仅共同依赖 T-009 与 T-010，前端 T-028 可与 T-017 并行开发。</li>
+  <li class="list-item">T-040 模型预研自 W6 在 P2 阶段与格式转换并行启动，W6-W9 完成可行性结论，M2 门禁复核、M4 门禁验收，为 P4 提前排除模型风险。</li>
+  <li class="list-item">测试集建设 T-008 与 T-048 可前置，QA 在验收空档期完成测试准备。</li>
+  <li class="list-item">前端界面任务（T-017、T-028、T-036、T-054）可与对应后端任务并行，通过命令桩联调。</li>
+</ul>
+<h1 id="sec-20">5. 排期表</h1>
+<h2 id="sec-21">5.1 周级排期</h2>
+<table>
+  <thead><tr><th>阶段</th><th>起止周</th><th>关键任务</th><th>责任角色</th><th>里程碑</th></tr></thead>
+  <tbody>
+    <tr><td>P0 架构奠基</td><td>W1-W3</td><td>T-001 至 T-008</td><td>BE 主导，FE/QA 介入</td><td>—</td></tr>
+    <tr><td>P1 核心流程</td><td>W4-W9</td><td>T-009 至 T-021</td><td>BE+FE，QA 验收</td><td>M1 @ W9</td></tr>
+    <tr><td>P2 格式转换</td><td>W6-W11</td><td>T-022 至 T-029（与 P1 重叠）</td><td>BE+FE，QA 验收</td><td>M2 @ W11</td></tr>
+    <tr><td>P3 批量配方</td><td>W10-W14</td><td>T-030 至 T-039</td><td>BE+FE，QA 验收</td><td>M3 @ W14</td></tr>
+    <tr><td>P4 AI 能力</td><td>W13-W18</td><td>T-040 至 T-049（预研自 W6）</td><td>BE 主导，QA 验收</td><td>M4 @ W18</td></tr>
+    <tr><td>P5 动图发布</td><td>W17-W22</td><td>T-050 至 T-059</td><td>全角色，QA 主导验收</td><td>M5 @ W22</td></tr>
+  </tbody>
+</table>
+<p class="body-p">W19 至 W21 期间 P4 收尾与 P5 并行推进，W22 为发布缓冲周，用于缺陷修复与安装包验证，不安排新功能开发。</p>
+<h2 id="sec-22">5.2 里程碑与门禁</h2>
+<table>
+  <thead><tr><th>里程碑</th><th>时点</th><th>门禁条件</th><th>未通过处置</th></tr></thead>
+  <tbody>
+    <tr><td>M1</td><td>W9 末</td><td>单图流程走通、打码召回率达标</td><td>暂停 P3，补强识别规则</td></tr>
+    <tr><td>M2</td><td>W11 末</td><td>格式矩阵可解码、有损提示生效</td><td>非关键格式转可选插件</td></tr>
+    <tr><td>M3</td><td>W14 末</td><td>100 张批次跑通、断点续传可用</td><td>延后 P4 启动，优先修复调度</td></tr>
+    <tr><td>M4</td><td>W18 末</td><td>修复与超分效果通过验收基线</td><td>启用备选模型并追加缓冲，不压缩 Must/Should 范围；必要时仅推迟 Could 级 T-055</td></tr>
+    <tr><td>M5</td><td>W22 末</td><td>全量验收通过、无阻断级缺陷；代码截图增强不纳入门禁</td><td>延期发布，不放行带缺陷版本</td></tr>
+  </tbody>
+</table>
+<h2 id="sec-23">5.3 缓冲与风险</h2>
+<p class="body-p">计划中四处设置缓冲：一是 W22 整周作为发布缓冲；二是最长串行链 93 人日相对 W1-W21 的 105 个工作日预留 12 人日余量；三是 P4 的 T-044 预留 5 人日返工预算，应对模型性能不达标；四是后端岗位在 P2 阶段因与 P1 并行产生的负载峰值，通过提前启动 T-040 预研分散。主要风险为模型预研结论不利与解码器多平台构建失败，二者均在 SDD 中被识别为前置条件，须在 P2 结束前形成结论。</p>
+<h1 id="sec-24">6. 任务与需求追溯矩阵</h1>
+<table>
+  <thead><tr><th>PRD 功能模块</th><th>SDD 对应设计</th><th>主要任务</th><th>验收里程碑</th></tr></thead>
+  <tbody>
+    <tr><td>智能打码</td><td>5.2 打码流水线、5.9 标记嵌入</td><td>T-012、T-013、T-014、T-015</td><td>M1</td></tr>
+    <tr><td>标注层</td><td>4.2 图层对象、图层渲染</td><td>T-016、T-017</td><td>M1</td></tr>
+    <tr><td>场景预设</td><td>四种预设样式</td><td>T-019</td><td>M1</td></tr>
+    <tr><td>格式转换</td><td>5.1 解码决策树、格式矩阵</td><td>T-010、T-022、T-023、T-024、T-025</td><td>M2</td></tr>
+    <tr><td>批量处理</td><td>5.8 批量流水线、状态机</td><td>T-030、T-031、T-032、T-033、T-036</td><td>M3</td></tr>
+    <tr><td>智能修复与去水印</td><td>5.3 修复双路径、5.9 标记</td><td>T-043、T-015</td><td>M4</td></tr>
+    <tr><td>AI 超分放大</td><td>5.4 瓦片推理与融合</td><td>T-044、T-046</td><td>M4</td></tr>
+    <tr><td>动图制作</td><td>5.5 动图优化、帧引擎</td><td>T-050、T-051、T-052、T-054</td><td>M5</td></tr>
+    <tr><td>代码截图增强</td><td>语法高亮与终端重绘</td><td>T-055</td><td>M5</td></tr>
+    <tr><td>全局隐私合规</td><td>零外发、元数据清理、私有标记</td><td>T-015、T-020、T-057</td><td>M1/M5</td></tr>
+    <tr><td>老照片修复</td><td>复用 SDD 5.3 修复引擎，Could 级</td><td>无 v1.0 专属任务</td><td>顺延</td></tr>
+    <tr><td>画布扩展（Outpainting）</td><td>Could 级，无 v1.0 设计</td><td>无 v1.0 任务</td><td>顺延</td></tr>
+    <tr><td>本地匿名统计与导出</td><td>SDD 4.6 local_metrics、3.5.1 export_metrics</td><td>T-059、T-057</td><td>M5</td></tr>
+  </tbody>
+</table>
+<h1 id="sec-25">7. 交付与验收约定</h1>
+<p class="body-p">每项任务完成后提交可运行产物与自测记录，由角色负责人在任务列表中标记完成；里程碑任务由测试角色出具验收报告，产品角色确认后进入下一阶段。依赖未完成的任务不得提前认领，跨阶段依赖须经门禁。任务编号在整个项目周期内保持稳定，因范围变更新增任务时按所属阶段末尾追加编号，不重排既有编号。</p>
+
+<p class="body-p">本计划与详细设计说明书配套使用，后续变更以修订记录为准。</p>
+
+</section>
+</body>
+</html>
