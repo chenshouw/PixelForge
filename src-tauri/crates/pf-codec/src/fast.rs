@@ -26,6 +26,7 @@ pub fn supports_decode(format: ImageFormat) -> bool {
     matches!(
         format,
         ImageFormat::Png
+            | ImageFormat::Apng
             | ImageFormat::Jpeg
             | ImageFormat::Webp
             | ImageFormat::Gif
@@ -86,6 +87,11 @@ pub fn decode_bytes_auto(bytes: &[u8], fallback: ImageFormat) -> PfResult<(Image
         .ok()
         .and_then(from_image_format)
         .unwrap_or(fallback);
+    let detected = if detected == ImageFormat::Png && crate::metadata::is_apng(bytes)? {
+        ImageFormat::Apng
+    } else {
+        detected
+    };
     if !supports_decode(detected) {
         return Err(PfError::DecoderMissing(format!(
             "{detected:?}；当前版本仅支持 PNG/JPEG/WebP/GIF/BMP/TIFF/ICO"
@@ -131,7 +137,7 @@ pub fn decode_bytes(bytes: &[u8], format: ImageFormat) -> PfResult<(ImageFormat,
 
 fn to_image_format(format: ImageFormat) -> PfResult<ImageCrateFormat> {
     match format {
-        ImageFormat::Png => Ok(ImageCrateFormat::Png),
+        ImageFormat::Png | ImageFormat::Apng => Ok(ImageCrateFormat::Png),
         ImageFormat::Jpeg => Ok(ImageCrateFormat::Jpeg),
         ImageFormat::Webp => Ok(ImageCrateFormat::WebP),
         ImageFormat::Gif => Ok(ImageCrateFormat::Gif),

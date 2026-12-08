@@ -2442,6 +2442,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tiff",
  "webp",
 ]
 
@@ -2472,6 +2473,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "crc32fast",
+ "gif",
  "image",
  "pf-ai",
  "pf-animation",

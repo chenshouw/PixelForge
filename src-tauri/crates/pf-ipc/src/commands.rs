@@ -1224,6 +1224,76 @@ mod tests {
     }
 
     #[test]
+    fn native_tiff_gif_apng_markers_restore_on_open() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let payload = ProtectedPayload::from_tags(
+            vec![ProtectionTag {
+                rect: NormalizedRect { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
+                format_version: 1,
+                app_version: "test".into(),
+            }],
+            "test",
+        );
+        let image = PixelImage::from_rgba(4, 4, vec![80; 64]).unwrap();
+
+        let mut tiff = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(
+            image::RgbaImage::from_raw(4, 4, image.as_rgba().to_vec()).unwrap(),
+        )
+        .write_to(&mut tiff, image::ImageFormat::Tiff)
+        .unwrap();
+        let tiff_path = temp.path().join("marked.tif");
+        let tiff_marked = pf_codec::metadata::embed(&tiff.into_inner(), ImageFormat::Tiff, &payload).unwrap();
+        std::fs::write(&tiff_path, tiff_marked).unwrap();
+
+        let mut gif = std::io::Cursor::new(Vec::new());
+        let mut encoder = image::codecs::gif::GifEncoder::new(&mut gif);
+        encoder
+            .encode_frame(image::Frame::new(
+                image::RgbaImage::from_raw(4, 4, image.as_rgba().to_vec()).unwrap(),
+            ))
+            .unwrap();
+        drop(encoder);
+        let gif_path = temp.path().join("marked.gif");
+        let gif_marked = pf_codec::metadata::embed(&gif.into_inner(), ImageFormat::Gif, &payload).unwrap();
+        std::fs::write(&gif_path, gif_marked).unwrap();
+
+        let png = pf_codec::encode_memory(&image, ImageFormat::Png, Default::default()).unwrap();
+        let mut apng = Vec::new();
+        apng.extend_from_slice(&png[..33]);
+        apng.extend_from_slice(&[
+            0, 0, 0, 8, b'a', b'c', b'T', b'L', 0, 0, 0, 1, 0, 0, 0, 0,
+        ]);
+        apng.extend_from_slice(&[0, 0, 0, 0]); // acTL CRC，探测阶段不校验。
+        let mut fctl = [0u8; 26];
+        fctl[4..8].copy_from_slice(&4u32.to_be_bytes());
+        fctl[8..12].copy_from_slice(&4u32.to_be_bytes());
+        let fctl_chunk = [
+            0, 0, 0, 26, b'f', b'c', b'T', b'L',
+        ];
+        apng.extend_from_slice(&fctl_chunk);
+        apng.extend_from_slice(&fctl);
+        apng.extend_from_slice(&[0, 0, 0, 0]);
+        apng.extend_from_slice(&png[33..]);
+        let apng_path = temp.path().join("marked.png");
+        let apng_marked = pf_codec::metadata::embed(&apng, ImageFormat::Apng, &payload).unwrap();
+        std::fs::write(&apng_path, apng_marked).unwrap();
+
+        for (path, expected_format) in [
+            (&tiff_path, ImageFormat::Tiff),
+            (&gif_path, ImageFormat::Gif),
+            (&apng_path, ImageFormat::Apng),
+        ] {
+            let reopened = open_path(&state, path).unwrap();
+            assert_eq!(reopened.format, expected_format);
+            assert_eq!(reopened.protection_tags.len(), 1);
+            assert_eq!(reopened.protection_source, "embedded");
+            assert!(reopened.protection_warnings.is_empty());
+        }
+    }
+
+    #[test]
     fn open_without_marker_sets_manual_review_warning() {
         let temp = tempfile::tempdir().unwrap();
         let state = test_state(&temp);

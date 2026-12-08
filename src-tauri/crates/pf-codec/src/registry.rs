@@ -33,6 +33,7 @@ impl Decoder for FastDecoder {
             ImageFormat::Bmp,
             ImageFormat::Tiff,
             ImageFormat::Ico,
+            ImageFormat::Apng,
         ]
     }
 
@@ -65,12 +66,11 @@ impl CodecRegistry {
         ] {
             capabilities.insert(format, FormatCapability { read: true, write: true, note: "内置快速通道" });
         }
-        for format in [ImageFormat::Tiff, ImageFormat::Gif, ImageFormat::Ico] {
-            capabilities.insert(format, FormatCapability { read: true, write: false, note: "首帧解码已接入；编码器待后续任务" });
+        for format in [ImageFormat::Tiff, ImageFormat::Gif, ImageFormat::Ico, ImageFormat::Apng] {
+            capabilities.insert(format, FormatCapability { read: true, write: false, note: "首帧解码与原生保护标记已接入；动画/静态编码待后续任务" });
         }
         for format in [
             ImageFormat::Avif,
-            ImageFormat::Apng,
             ImageFormat::Heic,
             ImageFormat::Jxl,
             ImageFormat::Jp2,

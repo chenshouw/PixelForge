@@ -5,6 +5,7 @@ pub mod fast;
 pub mod metadata;
 pub mod protection;
 pub mod registry;
+pub mod tiff_metadata;
 
 pub use fast::{
     decode_bytes, decode_bytes_auto, decode_path, encode_memory, paths_equivalent,
