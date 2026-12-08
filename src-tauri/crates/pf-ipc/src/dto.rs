@@ -113,6 +113,8 @@ pub struct ImageDocDto {
     pub layers: Vec<LayerDto>,
     pub operations: Vec<JsonValue>,
     pub protection_tags: Vec<JsonValue>,
+    pub protection_source: String,
+    pub protection_warnings: Vec<String>,
     pub created_at: String,
 }
 
@@ -142,6 +144,8 @@ impl TryFrom<&ImageDoc> for ImageDocDto {
                 .iter()
                 .map(serde_json::to_value)
                 .collect::<Result<Vec<_>, _>>()?,
+            protection_source: value.protection_source.clone(),
+            protection_warnings: value.protection_warnings.clone(),
             created_at: value.created_at.to_rfc3339(),
         })
     }
@@ -173,6 +177,9 @@ pub struct OperationResultDto {
     pub message: String,
     pub width: u32,
     pub height: u32,
+    pub protection_tags: Vec<JsonValue>,
+    pub protection_source: String,
+    pub protection_warnings: Vec<String>,
 }
 
 impl TryFrom<&pf_core::OperationResult> for OperationResultDto {
@@ -185,6 +192,13 @@ impl TryFrom<&pf_core::OperationResult> for OperationResultDto {
             message: value.message.clone(),
             width: value.width,
             height: value.height,
+            protection_tags: value
+                .protection_tags
+                .iter()
+                .map(serde_json::to_value)
+                .collect::<Result<Vec<_>, _>>()?,
+            protection_source: value.protection_source.clone(),
+            protection_warnings: value.protection_warnings.clone(),
         })
     }
 }

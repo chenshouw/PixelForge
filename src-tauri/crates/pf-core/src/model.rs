@@ -159,6 +159,10 @@ pub struct ImageDoc {
     pub layers: Vec<Layer>,
     pub operations: Vec<Operation>,
     pub protection_tags: Vec<ProtectionTag>,
+    /// 标记来源：none/embedded/sidecar/embedded_with_sidecar。
+    pub protection_source: String,
+    /// 打开时探测到的损坏、缺失或恢复提示，不含文件路径。
+    pub protection_warnings: Vec<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -173,6 +177,8 @@ impl ImageDoc {
             layers: Vec::new(),
             operations: Vec::new(),
             protection_tags: Vec::new(),
+            protection_source: "none".into(),
+            protection_warnings: Vec::new(),
             created_at: Utc::now(),
         }
     }
@@ -195,6 +201,10 @@ pub struct OperationResult {
     pub width: u32,
     /// 操作完成后的工作图像高度，供前端同步画布状态。
     pub height: u32,
+    /// 最新保护区域，避免操作后前端状态落后于后端。
+    pub protection_tags: Vec<ProtectionTag>,
+    pub protection_source: String,
+    pub protection_warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

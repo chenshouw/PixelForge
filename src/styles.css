@@ -143,6 +143,12 @@ button:disabled { cursor: not-allowed; background: #9ca3af; border-color: #9ca3a
 .muted { color: #6b7280; font-size: 12px; }
 .status { min-height: 20px; color: #1d4ed8; }
 
+.protection-panel { border-left: 3px solid #94a3b8; }
+.protection-panel.protected { border-left-color: #16a34a; }
+.protection-summary { margin: 0 0 8px; font-weight: 600; color: #166534; }
+.protection-warnings { color: #92400e; font-size: 12px; }
+.danger-check { color: #b91c1c; align-items: flex-start; line-height: 1.5; }
+
 .dialog-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: grid; place-items: center; }
 .dialog { background: #fff; border-radius: 12px; padding: 20px; width: min(440px, 90vw); }
 .dialog h3 { margin-top: 0; }

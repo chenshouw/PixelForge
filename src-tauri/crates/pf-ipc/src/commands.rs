@@ -6,6 +6,7 @@ use crate::dto::{
 };
 use crate::events;
 use crate::AppState;
+use pf_codec::{DetectedProtection, ProtectedPayload, ProtectionSource};
 use pf_core::{
     ImageDoc, ImageFormat, Layer, NormalizedRect, Operation, OperationResult, OperationType,
     PfError, PfResult, PixelImage, ProtectionTag, Recipe,
@@ -13,7 +14,7 @@ use pf_core::{
 use serde::Deserialize;
 use serde_json::{json, Value as JsonValue};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, State};
 use uuid::Uuid;
 
@@ -47,6 +48,10 @@ struct ConvertOptions {
     overwrite: Option<bool>,
     /// JPEG 透明像素铺底色，支持 `#RRGGBB`，默认白色。
     matte: Option<String>,
+    /// `auto`（默认，优先内嵌，必要时侧车）、`always`（额外写侧车）或 `never`（不写侧车；可内嵌格式仍内嵌）。
+    sidecar: Option<String>,
+    /// 有保护区域时是否明确允许导出无跨会话标记的成品，默认 false。
+    allow_unprotected: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -97,19 +102,75 @@ fn lock_edits(state: &AppState) -> PfResult<std::sync::MutexGuard<'_, ()>> {
         .map_err(|_| PfError::Storage("编辑事务锁已损坏".into()))
 }
 
+fn detect_protection_for_open(path: &std::path::Path, bytes: &[u8], format: ImageFormat) -> DetectedProtection {
+    let mut result = DetectedProtection::default();
+    let embedded = pf_codec::metadata::extract(bytes, format);
+    let mut embedded_valid = false;
+    match embedded {
+        Ok(Some(payload)) => {
+            result.tags = payload.regions;
+            result.source = ProtectionSource::Embedded;
+            embedded_valid = true;
+        }
+        Ok(None) => {}
+        Err(error) => result.warnings.push(format!(
+            "图片内的 PixelForge 保护标记损坏或无法解析：{error}；将尝试同名侧车恢复"
+        )),
+    }
+
+    let sidecar = pf_codec::read_sidecar(path);
+    match sidecar {
+        Ok(Some(payload)) => {
+            if embedded_valid {
+                // 内嵌标记随图片复制，优先级高于可能过期的侧车，避免侧车
+                // 凭空扩大保护范围；仅在两者不一致时提示用户检查。
+                if payload.regions != result.tags {
+                    result.warnings.push(
+                        "内嵌保护标记与侧车不一致，已采用随图片移动的内嵌标记".into(),
+                    );
+                }
+            } else {
+                result.tags = payload.regions;
+                result.source = if result.warnings.is_empty() {
+                    ProtectionSource::Sidecar
+                } else {
+                    ProtectionSource::EmbeddedWithSidecar
+                };
+                result.warnings.push("已从同名 .pfprotect 侧车恢复保护区域；移动图片时请同时携带侧车".into());
+            }
+        }
+        Ok(None) => {
+            if embedded_valid {
+                // 内嵌有效时无需侧车。
+            } else if !result.warnings.is_empty() {
+                result.warnings.push("侧车也不存在，保护区域无法恢复；去水印前请人工复核".into());
+            } else {
+                result.warnings.push("未检测到打码保护标记；去水印前请人工确认该区域未被本产品打码".into());
+            }
+        }
+        Err(error) => result.warnings.push(format!("保护侧车读取失败：{error}")),
+    }
+    result
+}
+
 fn open_path(state: &AppState, path: &PathBuf) -> PfResult<ImageDoc> {
     let _transaction = lock_edits(state)?;
     if !path.is_file() {
         return Err(PfError::IoError(format!("文件不存在：{}", path.display())));
     }
-    let (format, image) = pf_codec::decode_path(path)?;
-    let doc = ImageDoc::new(
-        Uuid::new_v4(),
-        path.clone(),
-        format,
-        image.width(),
-        image.height(),
+    let bytes = std::fs::read(path)?;
+    let fallback = ImageFormat::from_extension(
+        path.extension().and_then(|value| value.to_str()).unwrap_or(""),
     );
+    let (format, image) = pf_codec::decode_bytes_auto(&bytes, fallback)?;
+    let protection = detect_protection_for_open(path, &bytes, format);
+    let mut doc = ImageDoc::new(Uuid::new_v4(), path.clone(), format, image.width(), image.height());
+    doc.protection_tags = protection.tags;
+    doc.protection_source = serde_json::to_value(protection.source)?
+        .as_str()
+        .unwrap_or("none")
+        .to_string();
+    doc.protection_warnings = protection.warnings;
     state.put_image(doc.id, image)?;
     save_doc(state, doc.clone())?;
     Ok(doc)
@@ -122,6 +183,9 @@ fn operation_result(doc: &ImageDoc, message: impl Into<String>) -> PfResult<Oper
         message: message.into(),
         width: doc.width,
         height: doc.height,
+        protection_tags: doc.protection_tags.clone(),
+        protection_source: doc.protection_source.clone(),
+        protection_warnings: doc.protection_warnings.clone(),
     })
 }
 
@@ -415,7 +479,7 @@ fn convert_service(
         matte: options.matte.as_deref().map(parse_hex_color).transpose()?.unwrap_or([255, 255, 255, 255]),
     };
     let image = state.get_image(doc.id)?;
-    let bytes = pf_codec::encode_memory(&image, format, encode_options)?;
+    let mut bytes = pf_codec::encode_memory(&image, format, encode_options)?;
 
     let normalized_format = serde_json::to_value(format)?
         .as_str()
@@ -467,26 +531,201 @@ fn convert_service(
             )));
         }
     }
+    let sidecar_mode = options.sidecar.as_deref().unwrap_or("auto").to_ascii_lowercase();
+    if !matches!(sidecar_mode.as_str(), "auto" | "always" | "never") {
+        return Err(PfError::InvalidInput("sidecar 仅支持 auto/always/never".into()));
+    }
+    let has_tags = !doc.protection_tags.is_empty();
+    let can_embed = matches!(format, ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::Webp);
+    // sidecar 选项只控制侧车，不关闭格式本身可用的内嵌能力：
+    // auto=可内嵌则内嵌、不能内嵌则侧车；always=始终额外写侧车；
+    // never=不写侧车，但 PNG/JPEG/WebP 仍默认内嵌。
+    let embed_tags = has_tags && can_embed;
+    let write_sidecar = has_tags
+        && (sidecar_mode == "always" || (sidecar_mode == "auto" && !can_embed));
+    let explicitly_unprotected = has_tags && !embed_tags && !write_sidecar;
+    if explicitly_unprotected && options.allow_unprotected != Some(true) {
+        return Err(PfError::ProtectionViolation(
+            "当前导出不会写入内嵌标记或侧车；如确认导出无跨会话保护的成品，请明确允许无标记导出"
+                .into(),
+        ));
+    }
+    let sidecar_destination = pf_codec::sidecar_path(&destination);
+    if pf_codec::paths_equivalent(&sidecar_destination, &pf_codec::sidecar_path(&doc.source_path))
+        || pf_codec::paths_equivalent(&sidecar_destination, &doc.source_path)
+    {
+        return Err(PfError::InvalidInput("导出侧车路径不能覆盖源图片或源保护侧车".into()));
+    }
     if destination.exists() && options.overwrite != Some(true) {
         return Err(PfError::InvalidInput(format!(
             "输出文件已存在：{}；请更换路径或明确允许覆盖",
             destination.display()
         )));
     }
-    let output_path = pf_codec::write_atomic(&destination, &bytes, Some(&doc.source_path))?;
+    if sidecar_destination.exists() && options.overwrite != Some(true) {
+        return Err(PfError::InvalidInput(format!(
+            "保护侧车已存在：{}；请明确允许覆盖",
+            sidecar_destination.display()
+        )));
+    }
+
+    let payload = ProtectedPayload::from_tags(
+        doc.protection_tags.clone(),
+        env!("CARGO_PKG_VERSION").to_string(),
+    );
+    if embed_tags {
+        bytes = pf_codec::metadata::embed(&bytes, format, &payload)?;
+    }
+
+    // 覆盖导出可能同时替换图片和侧车。先备份旧文件，使后续侧车写入/旧侧车
+    // 清理失败时能够恢复，避免“新图被删、旧图也丢失”。
+    let overwrite_requested = options.overwrite == Some(true);
+    let backup_dir = if overwrite_requested && (destination.exists() || sidecar_destination.exists()) {
+        let dir = destination.parent().unwrap_or_else(|| Path::new(".")).join(format!(
+            ".pf-backup-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        std::fs::create_dir(&dir)?;
+        Some(dir)
+    } else {
+        None
+    };
+    let backup_file = |path: &Path, name: &str| -> PfResult<Option<PathBuf>> {
+        if !path.exists() {
+            return Ok(None);
+        }
+        let backup = backup_dir.as_ref().expect("存在旧文件时已创建备份目录").join(name);
+        std::fs::copy(path, &backup)?;
+        Ok(Some(backup))
+    };
+    let image_backup = match backup_file(&destination, "image") {
+        Ok(path) => path,
+        Err(error) => {
+            if let Some(dir) = &backup_dir { let _ = std::fs::remove_dir_all(dir); }
+            return Err(error);
+        }
+    };
+    let sidecar_backup = match backup_file(&sidecar_destination, "sidecar") {
+        Ok(path) => path,
+        Err(error) => {
+            if let Some(dir) = &backup_dir { let _ = std::fs::remove_dir_all(dir); }
+            return Err(error);
+        }
+    };
+    let destination_existed = image_backup.is_some();
+    let sidecar_existed = sidecar_backup.is_some();
+
+    let rollback = || -> Vec<String> {
+        let mut failures = Vec::new();
+        if let Some(backup) = &image_backup {
+            // 优先 rename 原子还原；跨设备或占用导致失败时退回复制。
+            if std::fs::rename(backup, &destination).is_err() {
+                if let Err(error) = std::fs::copy(backup, &destination) {
+                    failures.push(format!("旧图片恢复失败：{error}；备份保留在 {}", backup.display()));
+                }
+            }
+        } else if !destination_existed {
+            if let Err(error) = std::fs::remove_file(&destination) {
+                if error.kind() != std::io::ErrorKind::NotFound {
+                    failures.push(format!("清理本次新图片失败：{error}"));
+                }
+            }
+        }
+        if let Some(backup) = &sidecar_backup {
+            if std::fs::rename(backup, &sidecar_destination).is_err() {
+                if let Err(error) = std::fs::copy(backup, &sidecar_destination) {
+                    failures.push(format!("旧侧车恢复失败：{error}；备份保留在 {}", backup.display()));
+                }
+            }
+        } else if !sidecar_existed {
+            if let Err(error) = std::fs::remove_file(&sidecar_destination) {
+                if error.kind() != std::io::ErrorKind::NotFound {
+                    failures.push(format!("清理本次新侧车失败：{error}"));
+                }
+            }
+        }
+        failures
+    };
+
+    let output_path = match pf_codec::write_atomic(&destination, &bytes, Some(&doc.source_path)) {
+        Ok(path) => path,
+        Err(error) => {
+            let restore_failures = rollback();
+            if restore_failures.is_empty() {
+                if let Some(dir) = &backup_dir {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                return Err(error);
+            }
+            return Err(PfError::IoError(format!(
+                "{error}；另外导出回滚未完全成功：{}",
+                restore_failures.join("；")
+            )));
+        }
+    };
+    let mut protection_message = if embed_tags {
+        "保护标记已内嵌".to_string()
+    } else if write_sidecar {
+        "保护侧车将随图片写入".to_string()
+    } else if explicitly_unprotected {
+        "警告：已确认导出无跨会话保护的成品".to_string()
+    } else {
+        "当前图片没有保护标记".to_string()
+    };
+
+    if write_sidecar {
+        if let Err(error) = pf_codec::write_sidecar(&output_path, &payload) {
+            let restore_failures = rollback();
+            if restore_failures.is_empty() {
+                if let Some(dir) = &backup_dir {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                return Err(PfError::IoError(format!("保护侧车写入失败，已恢复导出前文件状态：{error}")));
+            }
+            return Err(PfError::IoError(format!(
+                "保护侧车写入失败：{error}；导出回滚未完全成功：{}",
+                restore_failures.join("；")
+            )));
+        }
+    } else if overwrite_requested && sidecar_destination.exists() {
+        // 覆盖旧成品且新成品改为内嵌/无标记时，必须移除旧侧车，否则重新打开
+        // 会恢复过时区域。删除失败会恢复旧图片与旧侧车并明确提示。
+        if let Err(error) = std::fs::remove_file(&sidecar_destination) {
+            let restore_failures = rollback();
+            if restore_failures.is_empty() {
+                if let Some(dir) = &backup_dir {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                return Err(PfError::IoError(format!("清理旧保护侧车失败，已恢复导出前状态：{error}")));
+            }
+            return Err(PfError::IoError(format!(
+                "清理旧保护侧车失败：{error}；导出回滚未完全成功：{}",
+                restore_failures.join("；")
+            )));
+        }
+    }
+    if let Some(dir) = &backup_dir {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     doc.operations.push(Operation {
         op_type: OperationType::Convert,
         params: json!({
             "target": args.target,
             "output_path": output_path,
             "quality": encode_options.quality,
+            "protection": protection_message,
         }),
     });
     save_doc(state, doc)?;
+    if embed_tags || write_sidecar {
+        protection_message = format!("{protection_message}；重新打开成品即可恢复保护区域");
+    }
     Ok(OutputDto {
         format: normalized_format,
         output_path: Some(output_path.to_string_lossy().into_owned()),
-        message: format!("已导出 {}×{} 图像", image.width(), image.height()),
+        message: format!("已导出 {}×{} 图像；{protection_message}", image.width(), image.height()),
     })
 }
 
@@ -769,6 +1008,230 @@ mod tests {
             assert_eq!((decoded.width(), decoded.height()), (16, 12));
         }
         assert_eq!(std::fs::read(&source).unwrap(), original_bytes);
+    }
+
+    fn mask_first_region(state: &AppState, doc_id: Uuid) {
+        apply_mask_service(
+            state,
+            &doc_id.to_string(),
+            vec![RectDto { x: 0.1, y: 0.1, width: 0.2, height: 0.2 }],
+            "solid".into(),
+        )
+        .unwrap();
+    }
+
+    fn export_to(
+        state: &AppState,
+        doc_id: Uuid,
+        target: &str,
+        output: &Path,
+        extra: JsonValue,
+    ) -> PfResult<OutputDto> {
+        let mut options = json!({
+            "output_path": output.to_string_lossy(),
+            "overwrite": true
+        });
+        if let (Some(object), Some(extra_object)) = (options.as_object_mut(), extra.as_object()) {
+            object.extend(extra_object.clone());
+        }
+        convert_service(
+            state,
+            &doc_id.to_string(),
+            ConvertArgs { target: target.into(), options: Some(options) },
+        )
+    }
+
+    #[test]
+    fn embedded_protection_survives_reopen_for_png_jpeg_webp() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp);
+        let doc = open_path(&state, &source).unwrap();
+        mask_first_region(&state, doc.id);
+
+        for target in ["png", "jpeg", "webp"] {
+            let output = temp.path().join(format!("protected.{target}"));
+            let result = export_to(&state, doc.id, target, &output, json!({})).unwrap();
+            assert!(result.message.contains("保护标记已内嵌"));
+            assert!(!pf_codec::sidecar_path(&output).exists());
+
+            // never 只关闭侧车，不得关闭可内嵌格式的私有标记。
+            let never_extension = if target == "jpeg" { "jpg" } else { target };
+            let never_output = temp.path().join(format!("never-{target}.{never_extension}"));
+            export_to(
+                &state,
+                doc.id,
+                target,
+                &never_output,
+                json!({ "sidecar": "never" }),
+            )
+            .unwrap();
+            let never_bytes = std::fs::read(&never_output).unwrap();
+            assert!(pf_codec::metadata::extract(
+                &never_bytes,
+                ImageFormat::from_extension(target)
+            )
+            .unwrap()
+            .is_some());
+
+            let reopened = open_path(&state, &output).unwrap();
+            assert_eq!(reopened.protection_tags.len(), 1);
+            assert_eq!(reopened.protection_source, "embedded");
+            assert_eq!(
+                reopened.protection_tags[0].rect,
+                NormalizedRect { x: 0.1, y: 0.1, width: 0.2, height: 0.2 }
+            );
+            let rejected = apply_mask_service(
+                &state,
+                &reopened.id.to_string(),
+                vec![RectDto { x: 0.12, y: 0.12, width: 0.05, height: 0.05 }],
+                "solid".into(),
+            );
+            assert!(matches!(rejected, Err(PfError::ProtectionViolation(_))));
+        }
+    }
+
+    #[test]
+    fn bmp_sidecar_restores_protection_across_sessions() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp);
+        let doc = open_path(&state, &source).unwrap();
+        mask_first_region(&state, doc.id);
+        let output = temp.path().join("protected.bmp");
+        let result = export_to(&state, doc.id, "bmp", &output, json!({})).unwrap();
+        assert!(result.message.contains("保护侧车"));
+        assert!(pf_codec::sidecar_path(&output).is_file());
+
+        let reopened = open_path(&state, &output).unwrap();
+        assert_eq!(reopened.protection_tags.len(), 1);
+        assert_eq!(reopened.protection_source, "sidecar");
+    }
+
+    #[test]
+    fn corrupted_embedded_marker_falls_back_to_sidecar() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp);
+        let doc = open_path(&state, &source).unwrap();
+        mask_first_region(&state, doc.id);
+        let output = temp.path().join("both.png");
+        export_to(&state, doc.id, "png", &output, json!({ "sidecar": "always" })).unwrap();
+
+        let mut bytes = std::fs::read(&output).unwrap();
+        let keyword = pf_codec::PNG_KEYWORD.as_bytes();
+        let keyword_pos = bytes.windows(keyword.len()).position(|window| window == keyword).unwrap();
+        let json_start = keyword_pos + keyword.len() + 1;
+        bytes[json_start] = b'x';
+        // 重新计算 tEXt chunk CRC，确保损坏只影响标记解析而不影响图片解码。
+        // keyword 前 4 字节是 tEXt 类型，再前 4 字节是块长度。
+        let kind_pos = keyword_pos - 4;
+        let length_pos = kind_pos - 4;
+        let mut length_bytes = [0u8; 4];
+        length_bytes.copy_from_slice(&bytes[length_pos..kind_pos]);
+        let length = u32::from_be_bytes(length_bytes) as usize;
+        let crc_pos = keyword_pos - 8 + 8 + length; // length_pos + 8 + length
+        let crc = crc32fast::hash(&bytes[kind_pos..crc_pos]);
+        bytes[crc_pos..crc_pos + 4].copy_from_slice(&crc.to_be_bytes());
+        std::fs::write(&output, bytes).unwrap();
+
+        let reopened = open_path(&state, &output).unwrap();
+        assert_eq!(reopened.protection_tags.len(), 1);
+        assert_eq!(reopened.protection_source, "embedded_with_sidecar");
+        assert!(reopened.protection_warnings.iter().any(|warning| warning.contains("损坏")));
+    }
+
+    #[test]
+    fn unprotected_export_requires_confirmation_and_clears_stale_sidecar() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp);
+        let doc = open_path(&state, &source).unwrap();
+        mask_first_region(&state, doc.id);
+        let output = temp.path().join("no-marker.bmp");
+        let rejected = export_to(&state, doc.id, "bmp", &output, json!({ "sidecar": "never" }));
+        assert!(matches!(rejected, Err(PfError::ProtectionViolation(_))));
+        assert!(!output.exists());
+
+        let confirmed = export_to(
+            &state,
+            doc.id,
+            "bmp",
+            &output,
+            json!({ "sidecar": "never", "allow_unprotected": true }),
+        )
+        .unwrap();
+        assert!(confirmed.message.contains("无跨会话保护"));
+        assert!(!confirmed.message.contains("重新打开成品即可恢复"));
+        assert!(!pf_codec::sidecar_path(&output).exists());
+
+        // 先产生侧车，再模拟用户移除全部标签并覆盖同一成品，旧侧车必须删除。
+        let tagged_output = temp.path().join("replace.bmp");
+        export_to(&state, doc.id, "bmp", &tagged_output, json!({})).unwrap();
+        assert!(pf_codec::sidecar_path(&tagged_output).exists());
+        let mut stored = state.get_doc(doc.id).unwrap();
+        stored.protection_tags.clear();
+        state.put_doc(stored).unwrap();
+        export_to(&state, doc.id, "bmp", &tagged_output, json!({})).unwrap();
+        assert!(!pf_codec::sidecar_path(&tagged_output).exists());
+    }
+
+    #[test]
+    fn sidecar_destination_cannot_overwrite_source_image() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp); // source.png
+        let doc = open_path(&state, &source).unwrap();
+        mask_first_region(&state, doc.id);
+
+        // 构造合法源图 x.bmp.pfprotect；导出 x.bmp 时侧车路径恰好等于该源图。
+        let odd_source = temp.path().join("odd.bmp.pfprotect");
+        let image = state.get_image(doc.id).unwrap();
+        let bytes = pf_codec::encode_memory(&image, ImageFormat::Bmp, Default::default()).unwrap();
+        std::fs::write(&odd_source, bytes).unwrap();
+        let odd_doc = open_path(&state, &odd_source).unwrap();
+        let target = temp.path().join("odd.bmp");
+        let result = export_to(&state, odd_doc.id, "bmp", &target, json!({}));
+        assert!(matches!(result, Err(PfError::InvalidInput(_))));
+        assert!(!target.exists());
+        assert!(odd_source.is_file());
+    }
+
+    #[test]
+    fn failed_sidecar_write_restores_previous_output_on_overwrite() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp);
+        let doc = open_path(&state, &source).unwrap();
+        mask_first_region(&state, doc.id);
+        let output = temp.path().join("stable.bmp");
+        let old_image = b"previous-image-content";
+        std::fs::write(&output, old_image).unwrap();
+        // 侧车目标是目录，原子写临时文件可创建但 rename 到目录会失败。
+        let sidecar = pf_codec::sidecar_path(&output);
+        std::fs::create_dir(&sidecar).unwrap();
+
+        let result = export_to(&state, doc.id, "bmp", &output, json!({}));
+        assert!(result.is_err());
+        assert_eq!(std::fs::read(&output).unwrap(), old_image);
+        assert!(sidecar.is_dir());
+        let backups = std::fs::read_dir(temp.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".pf-backup-"))
+            .count();
+        assert_eq!(backups, 0);
+    }
+
+    #[test]
+    fn open_without_marker_sets_manual_review_warning() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp);
+        let doc = open_path(&state, &source).unwrap();
+        assert!(doc.protection_tags.is_empty());
+        assert_eq!(doc.protection_source, "none");
+        assert!(doc.protection_warnings.iter().any(|warning| warning.contains("人工确认")));
     }
 
     #[test]

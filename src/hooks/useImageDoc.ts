@@ -1,21 +1,41 @@
 import { useCallback } from 'react';
 import { useEditorStore } from '../store/editor';
-import type { ConvertOptions, DetectionDto, LayerDto, RectDto, ResizeArgs } from '../types/ipc';
+import type {
+  ConvertOptions,
+  DetectionDto,
+  LayerDto,
+  ProtectionSource,
+  ProtectionTagDto,
+  RectDto,
+  ResizeArgs,
+} from '../types/ipc';
 import { ipc } from './useIpc';
 
 export function useImageDoc() {
   const docId = useEditorStore((state) => state.docId);
   const setDoc = useEditorStore((state) => state.setDoc);
   const setDocMeta = useEditorStore((state) => state.setDocMeta);
+  const setProtection = useEditorStore((state) => state.setProtection);
   const bumpRevision = useEditorStore((state) => state.bumpRevision);
 
   const applyOperation = useCallback(
-    <T extends { width: number; height: number }>(result: T) => {
+    <T extends {
+      width: number;
+      height: number;
+      protection_tags: ProtectionTagDto[];
+      protection_source: ProtectionSource;
+      protection_warnings: string[];
+    }>(result: T) => {
       setDocMeta(result.width, result.height);
+      setProtection({
+        tags: result.protection_tags,
+        source: result.protection_source,
+        warnings: result.protection_warnings,
+      });
       bumpRevision();
       return result;
     },
-    [bumpRevision, setDocMeta],
+    [bumpRevision, setDocMeta, setProtection],
   );
 
   const requireDoc = useCallback(() => {
@@ -28,9 +48,14 @@ export function useImageDoc() {
       const doc = await ipc.openImage(path);
       setDoc(doc.id);
       setDocMeta(doc.width, doc.height);
+      setProtection({
+        tags: doc.protection_tags,
+        source: doc.protection_source,
+        warnings: doc.protection_warnings,
+      });
       return doc;
     },
-    [setDoc, setDocMeta],
+    [setDoc, setDocMeta, setProtection],
   );
 
   const detect = useCallback(async (): Promise<DetectionDto[]> => {

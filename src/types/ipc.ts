@@ -1,4 +1,7 @@
-import type { ImageFormat, Job, JobStatus, LayerKind, NormalizedRect } from './domain';
+import type { ImageFormat, Job, JobStatus, LayerKind, NormalizedRect, ProtectionTag } from './domain';
+
+export type ProtectionTagDto = ProtectionTag;
+export type ProtectionSource = 'none' | 'embedded' | 'sidecar' | 'embedded_with_sidecar';
 
 export const IPC_EVENTS = {
   jobProgress: 'job:progress',
@@ -32,7 +35,9 @@ export interface ImageDocDto {
   height: number;
   layers: LayerDto[];
   operations: Record<string, unknown>[];
-  protection_tags: Record<string, unknown>[];
+  protection_tags: ProtectionTagDto[];
+  protection_source: ProtectionSource;
+  protection_warnings: string[];
   created_at: string;
 }
 
@@ -49,6 +54,9 @@ export interface OperationResultDto {
   message: string;
   width: number;
   height: number;
+  protection_tags: ProtectionTagDto[];
+  protection_source: ProtectionSource;
+  protection_warnings: string[];
 }
 
 export interface OutputDto {
@@ -93,6 +101,10 @@ export interface ConvertOptions {
   overwrite?: boolean;
   /** JPEG 透明区域铺底色，格式为 #RRGGBB。 */
   matte?: string;
+  /** auto=内嵌优先/必要时侧车；always=额外写侧车；never=不写侧车。 */
+  sidecar?: 'auto' | 'always' | 'never';
+  /** 有保护区域时，明确允许导出无跨会话标记的成品。 */
+  allow_unprotected?: boolean;
 }
 
 export interface ConvertArgs {

@@ -65,18 +65,33 @@ pub fn decode_path(path: &Path) -> PfResult<(ImageFormat, PixelImage)> {
         path.extension().and_then(|value| value.to_str()).unwrap_or(""),
     );
     let bytes = std::fs::read(path)?;
+    decode_bytes_auto(&bytes, format)
+}
+
+/// 按文件签名自动识别格式并完整解码首帧。
+///
+/// # 参数
+/// - `bytes`：完整图片字节。
+/// - `fallback`：签名无法识别时使用的格式提示（通常来自扩展名）。
+///
+/// # 返回
+/// 探测到的实际格式及 RGBA 图像；签名可纠正错误扩展名。
+///
+/// # 异常
+/// 不支持的格式返回 `DecoderMissing`，损坏数据返回 `InvalidInput`。
+pub fn decode_bytes_auto(bytes: &[u8], fallback: ImageFormat) -> PfResult<(ImageFormat, PixelImage)> {
     // 扩展名只作为初始提示；image 的签名探测可纠正改名图片，并允许未知扩展名
     // 的常见格式文件被打开。无法识别签名时仍按扩展名给出明确的解码器错误。
-    let detected = image::guess_format(&bytes)
+    let detected = image::guess_format(bytes)
         .ok()
         .and_then(from_image_format)
-        .unwrap_or(format);
+        .unwrap_or(fallback);
     if !supports_decode(detected) {
         return Err(PfError::DecoderMissing(format!(
-            "{detected:?}；当前版本仅支持 PNG/JPEG/WebP/GIF/BMP/TIFF"
+            "{detected:?}；当前版本仅支持 PNG/JPEG/WebP/GIF/BMP/TIFF/ICO"
         )));
     }
-    decode_bytes(&bytes, detected)
+    decode_bytes(bytes, detected)
 }
 
 fn from_image_format(format: ImageCrateFormat) -> Option<ImageFormat> {
@@ -274,7 +289,11 @@ pub fn write_atomic(
     Ok(destination.to_path_buf())
 }
 
-fn paths_equivalent(a: &Path, b: &Path) -> bool {
+/// 判断两个路径是否指向同一位置。
+///
+/// 优先使用规范化后的真实路径；文件尚不存在时退化为绝对路径比较。
+/// 用于同时保护源图片和源侧车不被导出覆盖。
+pub fn paths_equivalent(a: &Path, b: &Path) -> bool {
     if a == b {
         return true;
     }

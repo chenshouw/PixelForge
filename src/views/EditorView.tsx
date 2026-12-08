@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { ImageCanvas } from '../components/canvas/ImageCanvas';
 import { DetectPanel } from '../components/panels/DetectPanel';
 import { LayerPanel } from '../components/panels/LayerPanel';
+import { ProtectionPanel } from '../components/panels/ProtectionPanel';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { useImageDoc } from '../hooks/useImageDoc';
 import { useEditorStore } from '../store/editor';
 import type { DetectionDto, LayerDto, RectDto } from '../types/ipc';
 import { formatIpcError } from '../utils/error';
+import { needsUnprotectedConfirmation, type SidecarMode } from '../utils/protection';
 
 type AsyncAction = () => Promise<unknown>;
 
@@ -27,6 +29,9 @@ export function EditorView() {
   const revision = useEditorStore((state) => state.opRevision);
   const selection = useEditorStore((state) => state.selection);
   const setSelection = useEditorStore((state) => state.setSelection);
+  const protectionTags = useEditorStore((state) => state.protectionTags);
+  const protectionSource = useEditorStore((state) => state.protectionSource);
+  const protectionWarnings = useEditorStore((state) => state.protectionWarnings);
   const [path, setPath] = useState('');
   const [detections, setDetections] = useState<DetectionDto[]>([]);
   const [layers, setLayers] = useState<LayerDto[]>([]);
@@ -37,8 +42,16 @@ export function EditorView() {
   const [quality, setQuality] = useState(90);
   const [outputPath, setOutputPath] = useState('');
   const [overwrite, setOverwrite] = useState(false);
+  const [sidecarMode, setSidecarMode] = useState<SidecarMode>('auto');
+  const [allowUnprotected, setAllowUnprotected] = useState(false);
   const [resizeWidth, setResizeWidth] = useState(1280);
   const [confirmExport, setConfirmExport] = useState(false);
+  const [confirmUnprotected, setConfirmUnprotected] = useState(false);
+  const needsUnprotectedConfirm = needsUnprotectedConfirmation({
+    target,
+    tagCount: protectionTags.length,
+    sidecarMode,
+  });
 
   const run = async (action: AsyncAction) => {
     setBusy(true);
@@ -168,20 +181,46 @@ export function EditorView() {
                 <input value={outputPath} placeholder="留空则导出到应用数据目录 exports"
                   onChange={(event) => setOutputPath(event.target.value)} />
               </label>
+              <label className="field">
+                保护标记 / 侧车
+                <select value={sidecarMode} onChange={(event) => {
+                  setSidecarMode(event.target.value as SidecarMode);
+                  setAllowUnprotected(false);
+                }}>
+                  <option value="auto">自动：PNG/JPEG/WebP 内嵌，其他格式写侧车</option>
+                  <option value="always">始终额外写入 .pfprotect 侧车</option>
+                  <option value="never">不写侧车（可内嵌格式仍内嵌）</option>
+                </select>
+              </label>
               <label className="checkbox">
                 <input type="checkbox" checked={overwrite} onChange={(event) => setOverwrite(event.target.checked)} />
-                允许覆盖已存在的非源文件
+                允许覆盖已存在的非源文件及侧车
               </label>
-              <button type="button" disabled={busy || !docId} onClick={() => setConfirmExport(true)}>
+              {needsUnprotectedConfirm && (
+                <label className="checkbox danger-check">
+                  <input type="checkbox" checked={allowUnprotected}
+                    onChange={(event) => setAllowUnprotected(event.target.checked)} />
+                  我明确要求导出无跨会话保护的 BMP 成品，理解侧车缺失后无法恢复保护区域
+                </label>
+              )}
+              <button type="button" disabled={busy || !docId} onClick={() => {
+                if (needsUnprotectedConfirm && !allowUnprotected) {
+                  setConfirmUnprotected(true);
+                  return;
+                }
+                setConfirmExport(true);
+              }}>
                 导出当前工作副本
               </button>
-              <p className="muted">导出会重新编码，不复制源文件 EXIF/GPS；私有标记块将在 T-015 接入。</p>
+              <p className="muted">导出会重新编码，不复制源文件 EXIF/GPS；PixelForge 私有保护标记会保留。</p>
             </div>
           </div>
           <DetectPanel detections={detections} onConfirm={(regions) => void run(async () => {
             const result = await mask(regions, maskStyle);
             setMessage(result.message);
           })} />
+          <ProtectionPanel tagCount={protectionTags.length} source={protectionSource}
+            warnings={protectionWarnings} />
           <LayerPanel layers={layers} onSelect={(id) => setMessage(`选中图层 ${id}`)} />
         </div>
       </div>
@@ -198,6 +237,8 @@ export function EditorView() {
               overwrite,
               output_path: outputPath.trim() || undefined,
               matte: '#ffffff',
+              sidecar: sidecarMode,
+              allow_unprotected: allowUnprotected,
             });
             setConfirmExport(false);
             setMessage(`${result.message}：${result.output_path ?? '已导出'}`);
@@ -205,6 +246,18 @@ export function EditorView() {
             setMessage(formatIpcError(error));
           }
         })}
+      />
+
+      <ConfirmDialog
+        open={confirmUnprotected}
+        title="确认导出无保护标记的成品？"
+        message="当前选择不会为 BMP 成品写入 .pfprotect 侧车。文件移动、重命名或侧车丢失后，重新打开将无法恢复打码保护区域，去水印功能也不会再拦截这些区域。仅在你明确接受该风险时继续。"
+        onCancel={() => setConfirmUnprotected(false)}
+        onConfirm={() => {
+          setAllowUnprotected(true);
+          setConfirmUnprotected(false);
+          setConfirmExport(true);
+        }}
       />
     </section>
   );

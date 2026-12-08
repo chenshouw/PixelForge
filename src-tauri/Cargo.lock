@@ -2436,8 +2436,11 @@ dependencies = [
 name = "pf-codec"
 version = "0.1.0"
 dependencies = [
+ "crc32fast",
  "image",
  "pf-core",
+ "serde",
+ "serde_json",
  "tempfile",
  "webp",
 ]
@@ -2468,6 +2471,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "crc32fast",
  "image",
  "pf-ai",
  "pf-animation",

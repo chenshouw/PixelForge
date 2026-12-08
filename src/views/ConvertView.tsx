@@ -5,6 +5,8 @@ import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { useImageDoc } from '../hooks/useImageDoc';
 import { useEditorStore } from '../store/editor';
 import { formatIpcError } from '../utils/error';
+import { needsUnprotectedConfirmation, type SidecarMode } from '../utils/protection';
+import { ProtectionPanel } from '../components/panels/ProtectionPanel';
 
 const FORMATS = [
   { name: 'png', writable: true },
@@ -22,6 +24,9 @@ export function ConvertView() {
   const { docId, open, convert, clearMetadata, preview } = useImageDoc();
   const docSize = useEditorStore((state) => state.docSize);
   const revision = useEditorStore((state) => state.opRevision);
+  const protectionTags = useEditorStore((state) => state.protectionTags);
+  const protectionSource = useEditorStore((state) => state.protectionSource);
+  const protectionWarnings = useEditorStore((state) => state.protectionWarnings);
   const [path, setPath] = useState('');
   const [target, setTarget] = useState('webp');
   const [quality, setQuality] = useState(90);
@@ -30,6 +35,13 @@ export function ConvertView() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [sidecarMode, setSidecarMode] = useState<SidecarMode>('auto');
+  const [allowUnprotected, setAllowUnprotected] = useState(false);
+  const needsUnprotectedConfirm = needsUnprotectedConfirmation({
+    target,
+    tagCount: protectionTags.length,
+    sidecarMode,
+  });
 
   const reportError = (error: unknown) => {
     setMessage(formatIpcError(error));
@@ -78,15 +90,41 @@ export function ConvertView() {
             <input aria-label="输出完整路径" value={outputPath}
               placeholder="输出完整路径（可留空，默认进入 exports）"
               onChange={(event) => setOutputPath(event.target.value)} />
+            <label className="inline-field">
+              侧车
+              <select value={sidecarMode} onChange={(event) => {
+                setSidecarMode(event.target.value as SidecarMode);
+                setAllowUnprotected(false);
+              }}>
+                <option value="auto">自动</option>
+                <option value="always">始终额外写入</option>
+                <option value="never">不写侧车</option>
+              </select>
+            </label>
             <label className="checkbox">
               <input type="checkbox" checked={overwrite} onChange={(event) => setOverwrite(event.target.checked)} />
-              允许覆盖非源文件
+              允许覆盖非源文件及侧车
             </label>
-            <button type="button" disabled={busy || !docId} onClick={() => setConfirm(true)}>转换并导出</button>
+            {needsUnprotectedConfirm && (
+              <label className="checkbox danger-check">
+                <input type="checkbox" checked={allowUnprotected}
+                  onChange={(event) => setAllowUnprotected(event.target.checked)} />
+                明确允许导出无跨会话保护的 BMP 成品
+              </label>
+            )}
+            <button type="button" disabled={busy || !docId} onClick={() => {
+              if (needsUnprotectedConfirm && !allowUnprotected) {
+                setMessage('请先勾选无标记导出确认，或把侧车策略改为自动/始终');
+                return;
+              }
+              setConfirm(true);
+            }}>转换并导出</button>
           </div>
           <p className="status" role="status">{message}</p>
         </div>
         <div className="side-column">
+          <ProtectionPanel tagCount={protectionTags.length} source={protectionSource}
+            warnings={protectionWarnings} />
           <div className="panel">
             <h3>格式能力</h3>
             <div className="badges">
@@ -101,7 +139,7 @@ export function ConvertView() {
       <ConfirmDialog
         open={confirm}
         title="导出前确认"
-        message="转换导出将重新编码图像，不复制源文件 EXIF/GPS；PixelForge 私有保护标记的嵌入将在后续版本完成。"
+        message="转换导出将重新编码图像，不复制源文件 EXIF/GPS；PNG/JPEG/WebP 保留 PixelForge 内嵌保护标记，其他格式按所选策略写入 .pfprotect 侧车。"
         onCancel={() => setConfirm(false)}
         onConfirm={() => void (async () => {
           setBusy(true);
@@ -112,6 +150,8 @@ export function ConvertView() {
               overwrite,
               output_path: outputPath.trim() || undefined,
               matte: '#ffffff',
+              sidecar: sidecarMode,
+              allow_unprotected: allowUnprotected,
             });
             setConfirm(false);
             setMessage(`${result.message}；输出：${result.output_path ?? '未知'}`);
