@@ -21,6 +21,8 @@ pub fn run() {
             pf_ipc::commands::detect_sensitive,
             pf_ipc::commands::apply_mask,
             pf_ipc::commands::add_annotation,
+            pf_ipc::commands::update_annotation,
+            pf_ipc::commands::delete_annotation,
             pf_ipc::commands::crop_image,
             pf_ipc::commands::resize_image,
             pf_ipc::commands::apply_preset,

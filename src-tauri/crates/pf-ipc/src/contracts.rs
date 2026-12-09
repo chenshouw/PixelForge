@@ -6,13 +6,15 @@ pub const EVENT_JOB_FINISHED: &str = "job:finished";
 pub const EVENT_DETECT_COMPLETE: &str = "detect:complete";
 pub const EVENT_MODEL_DOWNLOAD_PROGRESS: &str = "model:download-progress";
 
-/// SDD 3.5.1：22 条命令。顺序与文档表格一致。
-pub const COMMANDS: [&str; 22] = [
+/// SDD 3.5.1：24 条命令。顺序与文档表格一致。
+pub const COMMANDS: [&str; 24] = [
     "open_image",
     "decode_bytes",
     "detect_sensitive",
     "apply_mask",
     "add_annotation",
+    "update_annotation",
+    "delete_annotation",
     "crop_image",
     "resize_image",
     "apply_preset",
@@ -41,7 +43,7 @@ pub const EVENTS: [&str; 5] = [
 ];
 
 pub fn verify_contracts() {
-    assert_eq!(COMMANDS.len(), 22, "IPC 命令清单必须与 SDD 3.5.1 一致");
+    assert_eq!(COMMANDS.len(), 24, "IPC 命令清单必须与 SDD 3.5.1 一致");
     assert_eq!(EVENTS.len(), 5, "IPC 事件清单必须与 SDD 3.5.2 一致");
 }
 
@@ -52,9 +54,9 @@ mod tests {
 
     #[test]
     fn contract_lists_are_unique_and_complete() {
-        assert_eq!(COMMANDS.len(), 22);
+        assert_eq!(COMMANDS.len(), 24);
         assert_eq!(EVENTS.len(), 5);
-        assert_eq!(COMMANDS.iter().collect::<HashSet<_>>().len(), 22);
+        assert_eq!(COMMANDS.iter().collect::<HashSet<_>>().len(), 24);
         assert_eq!(EVENTS.iter().collect::<HashSet<_>>().len(), 5);
     }
 }

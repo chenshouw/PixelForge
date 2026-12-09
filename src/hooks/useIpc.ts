@@ -11,6 +11,8 @@ export const ipc: IpcApi = {
   detectSensitive: (docId, options = {}) => call('detect_sensitive', { doc_id: docId, options }),
   applyMask: (docId, regions, style) => call('apply_mask', { doc_id: docId, regions, style }),
   addAnnotation: (docId, layer) => call('add_annotation', { doc_id: docId, layer }),
+  updateAnnotation: (docId, layer) => call('update_annotation', { doc_id: docId, layer }),
+  deleteAnnotation: (docId, layerId) => call('delete_annotation', { doc_id: docId, layer_id: layerId }),
   cropImage: (docId, rect) => call('crop_image', { doc_id: docId, rect }),
   resizeImage: (docId, args) => call('resize_image', { doc_id: docId, args }),
   applyPreset: (docId, presetId) => call('apply_preset', { doc_id: docId, preset_id: presetId }),

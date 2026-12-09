@@ -4,29 +4,32 @@ import type {
   ConvertOptions,
   DetectionDto,
   LayerDto,
-  ProtectionSource,
-  ProtectionTagDto,
+  OperationResultDto,
   RectDto,
   ResizeArgs,
 } from '../types/ipc';
 import { ipc } from './useIpc';
 
+/**
+ * 单图文档的唯一业务 hooks 入口。
+ *
+ * 所有服务端操作完成后都以 DTO 为准同步 store；组件不直接调用 IPC，
+ * 也不在失败时提交乐观更新。
+ */
 export function useImageDoc() {
   const docId = useEditorStore((state) => state.docId);
   const setDoc = useEditorStore((state) => state.setDoc);
   const setDocMeta = useEditorStore((state) => state.setDocMeta);
+  const setLayers = useEditorStore((state) => state.setLayers);
+  const upsertLayer = useEditorStore((state) => state.upsertLayer);
+  const removeLayer = useEditorStore((state) => state.removeLayer);
   const setProtection = useEditorStore((state) => state.setProtection);
   const bumpRevision = useEditorStore((state) => state.bumpRevision);
 
   const applyOperation = useCallback(
-    <T extends {
-      width: number;
-      height: number;
-      protection_tags: ProtectionTagDto[];
-      protection_source: ProtectionSource;
-      protection_warnings: string[];
-    }>(result: T) => {
+    <T extends OperationResultDto>(result: T) => {
       setDocMeta(result.width, result.height);
+      setLayers(result.layers);
       setProtection({
         tags: result.protection_tags,
         source: result.protection_source,
@@ -35,7 +38,7 @@ export function useImageDoc() {
       bumpRevision();
       return result;
     },
-    [bumpRevision, setDocMeta, setProtection],
+    [bumpRevision, setDocMeta, setLayers, setProtection],
   );
 
   const requireDoc = useCallback(() => {
@@ -48,19 +51,20 @@ export function useImageDoc() {
       const doc = await ipc.openImage(path);
       setDoc(doc.id);
       setDocMeta(doc.width, doc.height);
+      setLayers(doc.layers, null);
       setProtection({
         tags: doc.protection_tags,
         source: doc.protection_source,
         warnings: doc.protection_warnings,
       });
+      bumpRevision();
       return doc;
     },
-    [setDoc, setDocMeta, setProtection],
+    [bumpRevision, setDoc, setDocMeta, setLayers, setProtection],
   );
 
   const detect = useCallback(async (): Promise<DetectionDto[]> => {
-    const detections = await ipc.detectSensitive(requireDoc());
-    return detections;
+    return ipc.detectSensitive(requireDoc());
   }, [requireDoc]);
 
   const mask = useCallback(
@@ -74,10 +78,34 @@ export function useImageDoc() {
   const annotate = useCallback(
     async (layer: LayerDto) => {
       const result = await ipc.addAnnotation(requireDoc(), layer);
-      bumpRevision();
+      upsertLayer(result);
       return result;
     },
-    [bumpRevision, requireDoc],
+    [requireDoc, upsertLayer],
+  );
+
+  const updateAnnotation = useCallback(
+    async (layer: LayerDto) => {
+      const result = await ipc.updateAnnotation(requireDoc(), layer);
+      upsertLayer(result);
+      return result;
+    },
+    [requireDoc, upsertLayer],
+  );
+
+  const deleteAnnotation = useCallback(
+    async (layerId: string) => {
+      const result = await ipc.deleteAnnotation(requireDoc(), layerId);
+      removeLayer(layerId);
+      setLayers(result.layers);
+      setProtection({
+        tags: result.protection_tags,
+        source: result.protection_source,
+        warnings: result.protection_warnings,
+      });
+      return result;
+    },
+    [removeLayer, requireDoc, setLayers, setProtection],
   );
 
   const crop = useCallback(
@@ -108,9 +136,17 @@ export function useImageDoc() {
   const convert = useCallback(
     async (target: string, options?: ConvertOptions) => {
       const result = await ipc.convert(requireDoc(), { target, options });
+      setDocMeta(result.width, result.height);
+      setLayers(result.layers);
+      setProtection({
+        tags: result.protection_tags,
+        source: result.protection_source,
+        warnings: result.protection_warnings,
+      });
+      bumpRevision();
       return result;
     },
-    [requireDoc],
+    [bumpRevision, requireDoc, setDocMeta, setLayers, setProtection],
   );
 
   const preview = useCallback(
@@ -124,5 +160,19 @@ export function useImageDoc() {
     return result;
   }, [bumpRevision, requireDoc]);
 
-  return { docId, open, detect, mask, annotate, crop, resize, preset, convert, preview, clearMetadata };
+  return {
+    docId,
+    open,
+    detect,
+    mask,
+    annotate,
+    updateAnnotation,
+    deleteAnnotation,
+    crop,
+    resize,
+    preset,
+    convert,
+    preview,
+    clearMetadata,
+  };
 }

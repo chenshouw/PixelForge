@@ -189,6 +189,27 @@ pub fn apply_mask(
     style: MaskStyle,
     color: [u8; 4],
 ) -> PfResult<(u32, u32, u32, u32)> {
+    apply_mask_with_block(image, rect, style, color, 12)
+}
+
+/// 与 [`apply_mask`] 相同，但允许指定马赛克块大小。
+///
+/// # 参数
+/// - `block_size`：马赛克块的目标边长（像素），必须大于零；实际边缘块
+///   会按区域宽高缩小。纯色模式忽略该参数。
+///
+/// # 异常
+/// 区域无效、映射为空或块大小为零时返回 [`PfError::InvalidInput`]。
+pub fn apply_mask_with_block(
+    image: &mut PixelImage,
+    rect: NormalizedRect,
+    style: MaskStyle,
+    color: [u8; 4],
+    block_size: u32,
+) -> PfResult<(u32, u32, u32, u32)> {
+    if block_size == 0 {
+        return Err(PfError::InvalidInput("马赛克块大小必须大于零".into()));
+    }
     let (x, y, width, height) = crop_rect(image.width(), image.height(), rect)?;
     let end_x = x + width;
     let end_y = y + height;
@@ -201,7 +222,7 @@ pub fn apply_mask(
             }
         }
         MaskStyle::Pixel => {
-            let block = 12u32.min(width).min(height).max(1);
+            let block = block_size.min(width).min(height).max(1);
             let mut block_y = y;
             while block_y < end_y {
                 let block_bottom = (block_y + block).min(end_y);

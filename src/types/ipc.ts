@@ -18,10 +18,17 @@ export interface ErrorPayload {
 
 export type RectDto = NormalizedRect;
 
+export interface PointDto {
+  x: number;
+  y: number;
+}
+
 export interface LayerDto {
   id: string;
   kind: LayerKind;
   rect: RectDto;
+  /** 箭头两个端点或画笔有序轨迹；其它类型为空。 */
+  points: PointDto[];
   style: Record<string, unknown>;
   z_order: number;
   visible: boolean;
@@ -54,6 +61,7 @@ export interface OperationResultDto {
   message: string;
   width: number;
   height: number;
+  layers: LayerDto[];
   protection_tags: ProtectionTagDto[];
   protection_source: ProtectionSource;
   protection_warnings: string[];
@@ -63,6 +71,12 @@ export interface OutputDto {
   format: string;
   output_path: string | null;
   message: string;
+  layers: LayerDto[];
+  protection_tags: ProtectionTagDto[];
+  protection_source: ProtectionSource;
+  protection_warnings: string[];
+  width: number;
+  height: number;
 }
 
 export interface RecipeDto {
@@ -105,6 +119,8 @@ export interface ConvertOptions {
   sidecar?: 'auto' | 'always' | 'never';
   /** 有保护区域时，明确允许导出无跨会话标记的成品。 */
   allow_unprotected?: boolean;
+  /** 明确确认把可见马赛克图层烘焙为不可逆像素覆盖。 */
+  bake_mosaic?: boolean;
 }
 
 export interface ConvertArgs {
@@ -156,6 +172,8 @@ export interface IpcApi {
   detectSensitive(docId: string, options?: Record<string, unknown>): Promise<DetectionDto[]>;
   applyMask(docId: string, regions: RectDto[], style: string): Promise<OperationResultDto>;
   addAnnotation(docId: string, layer: LayerDto): Promise<LayerDto>;
+  updateAnnotation(docId: string, layer: LayerDto): Promise<LayerDto>;
+  deleteAnnotation(docId: string, layerId: string): Promise<OperationResultDto>;
   cropImage(docId: string, rect: RectDto): Promise<OperationResultDto>;
   resizeImage(docId: string, args: ResizeArgs): Promise<OperationResultDto>;
   applyPreset(docId: string, presetId: string): Promise<OperationResultDto>;

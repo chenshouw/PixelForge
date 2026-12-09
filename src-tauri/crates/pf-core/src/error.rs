@@ -22,6 +22,8 @@ pub enum PfError {
     PermissionDenied(String),
     #[error("受保护区域不可处理：{0}")]
     ProtectionViolation(String),
+    #[error("需要用户确认：{0}")]
+    ConfirmationRequired(String),
     #[error("持久化失败：{0}")]
     Storage(String),
     #[error("配置错误：{0}")]
@@ -40,6 +42,7 @@ impl PfError {
             Self::Cancelled => "Cancelled",
             Self::PermissionDenied(_) => "PermissionDenied",
             Self::ProtectionViolation(_) => "ProtectionViolation",
+            Self::ConfirmationRequired(_) => "ConfirmationRequired",
             Self::Storage(_) => "Storage",
             Self::Config(_) => "Config",
         }

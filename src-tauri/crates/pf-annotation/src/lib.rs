@@ -1,4 +1,15 @@
-//! 能力层：标注图层坐标变换与打码保护区域判定。无状态、不持久化。
+//! 能力层：标注样式/几何/栅格化与打码保护区域判定。无状态、不持久化。
+
+mod geometry;
+mod render;
+mod style;
+
+pub use geometry::{move_layer, remap_layers_for_crop, scale_layer};
+pub use render::{default_font_candidates, render_layer, render_layers, render_layers_with_font};
+pub use style::{
+    bounds_for_points, parse_style, prepare_layer, prepare_layers, LayerStyle, MAX_BRUSH_POINTS,
+    MAX_LAYERS, MAX_TEXT_CHARS, MIN_BOUNDS,
+};
 
 use pf_core::{Layer, LayerKind, NormalizedRect, PfError, PfResult, ProtectionTag, PixelRect};
 

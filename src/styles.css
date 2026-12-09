@@ -137,8 +137,35 @@ button:disabled { cursor: not-allowed; background: #9ca3af; border-color: #9ca3a
 .format-badge { border-radius: 999px; padding: 2px 10px; font-size: 12px; background: #dbeafe; color: #1e3a8a; }
 .format-badge.read-only { background: #f3f4f6; color: #6b7280; }
 
-.layer-overlay, .compare-slider { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.layer-overlay button { padding: 3px 8px; font-size: 12px; }
+.compare-slider { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.layer-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  touch-action: none;
+}
+.layer-shape { cursor: move; }
+.layer-text { cursor: move; user-select: none; }
+.resize-handle { cursor: nwse-resize; pointer-events: all; }
+.handle-n, .handle-s { cursor: ns-resize; }
+.handle-e, .handle-w { cursor: ew-resize; }
+.handle-ne, .handle-sw { cursor: nesw-resize; }
+.annotation-tools button.secondary { background: #fff; color: #1e3a8a; border-color: #bfdbfe; }
+.annotation-tools button.active-tool { background: #1e40af; border-color: #1e40af; }
+.layer-panel { max-height: 520px; overflow-y: auto; }
+.layer-list { list-style: none; padding: 0 !important; gap: 6px !important; }
+.layer-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; align-items: center; }
+.layer-list li.selected { background: #eff6ff; outline: 1px solid #93c5fd; border-radius: 6px; }
+.layer-list .layer-select { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-button { padding: 3px 6px; font-size: 11px; background: #f8fafc; color: #334155; border-color: #cbd5e1; }
+.icon-button.danger { color: #b91c1c; border-color: #fecaca; }
+.layer-properties { border-top: 1px solid #e5e7eb; margin-top: 12px; padding-top: 12px; }
+.layer-properties h4 { margin: 0 0 10px; font-size: 13px; }
+.layer-properties .field { margin-bottom: 10px; font-size: 12px; color: #475569; }
+.layer-properties input[type="color"] { width: 100%; height: 32px; padding: 2px; }
+.image-canvas.saving { cursor: wait; }
 
 .muted { color: #6b7280; font-size: 12px; }
 .status { min-height: 20px; color: #1d4ed8; }

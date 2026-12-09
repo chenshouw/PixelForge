@@ -338,8 +338,10 @@ IPC 采用"命令 + 事件"双向模型。命令由前端发起、后端响应�
 | decode_bytes | bytes, formatHint | ImageDocDTO | 从剪贴板或内存解码 |
 | detect_sensitive | docId, options | DetectionDTO[] | 运行 OCR 与规则识别 |
 | apply_mask | docId, regions, style | OperationResult | 应用不可逆打码 |
-| add_annotation | docId, layer | LayerDTO | 添加标注图层 |
-| crop_image | docId, rect | OperationResult | 按矩形裁切 |
+| add_annotation | docId, layer | LayerDTO | 添加标注图层，z_order 由服务端分配 |
+| update_annotation | doc_id, layer | LayerDTO | 更新已有图层的几何、样式或可见性，ID 与层级保持不变 |
+| delete_annotation | doc_id, layer_id | OperationResult | 删除普通标注图层，不改动像素与保护区域 |
+| crop_image | docId, rect | OperationResult | 按矩形裁切，并重映射保护区域和标注图层 |
 | resize_image | docId, width, height, algorithm | OperationResult | 缩放至指定尺寸 |
 | apply_preset | docId, presetId | OperationResult | 套用场景预设 |
 | render_preview | docId, width | base64 | 生成预览图 |

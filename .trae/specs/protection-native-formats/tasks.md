@@ -25,7 +25,9 @@
   - `rule` TR-1.2: 普通 PNG 仍按 PNG 处理，截断 chunk 返回明确错误。
 
 ## Task 2: TIFF 经典 IFD Tag 700 读写
-- **Status**: `pending`
+- **Status**: `completed`
+- **Completion Evidence**:
+  - 与上方同名任务为计划合并遗留的重复条目；实现与验证已完成，独立审查 CP-R1 通过。
 - **Priority**: high
 - **Depends On**: Task 1
 - **Description**:
@@ -38,7 +40,9 @@
   - `rule` TR-2.2: 非法 offset/count/截断输入返回错误且不 panic；BigTIFF 返回可降级错误。
 
 ## Task 3: GIF XMP 应用扩展
-- **Status**: `pending`
+- **Status**: `completed`
+- **Completion Evidence**:
+  - 与上方同名任务为计划合并遗留的重复条目；实现与验证已完成，独立审查 CP-R2 通过。
 - **Priority**: high
 - **Depends On**: Task 1
 - **Description**:

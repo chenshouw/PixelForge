@@ -85,11 +85,32 @@ impl NormalizedRect {
     }
 }
 
+/// 相对图像尺寸的归一化顶点，x/y 均位于 `0..=1`。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct NormalizedPoint {
+    pub x: f32,
+    pub y: f32,
+}
+
+impl NormalizedPoint {
+    /// 判断顶点是否为有限值且位于图像范围内。
+    pub fn is_valid(&self) -> bool {
+        self.x.is_finite()
+            && self.y.is_finite()
+            && (0.0..=1.0).contains(&self.x)
+            && (0.0..=1.0).contains(&self.y)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Layer {
     pub id: Uuid,
     pub kind: LayerKind,
     pub rect: NormalizedRect,
+    /// 箭头端点或画笔轨迹；矩形、序号、文字和马赛克通常为空。
+    /// 旧版本 JSON 没有该字段，反序列化时按空数组处理。
+    #[serde(default)]
+    pub points: Vec<NormalizedPoint>,
     pub style: JsonValue,
     pub z_order: u32,
     pub visible: bool,
@@ -201,6 +222,8 @@ pub struct OperationResult {
     pub width: u32,
     /// 操作完成后的工作图像高度，供前端同步画布状态。
     pub height: u32,
+    /// 当前图层快照，供删除、裁剪和马赛克烘焙后同步前端。
+    pub layers: Vec<Layer>,
     /// 最新保护区域，避免操作后前端状态落后于后端。
     pub protection_tags: Vec<ProtectionTag>,
     pub protection_source: String,

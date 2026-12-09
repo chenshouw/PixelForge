@@ -1,4 +1,4 @@
-//! SDD 3.5.1 定义的 22 条命令。所有副作用经此边界，前端不直接访问文件系统。
+//! SDD 3.5.1 定义的 24 条命令。所有副作用经此边界，前端不直接访问文件系统。
 
 use crate::dto::{
     CommandResult, DetectionDto, ImageDocDto, IntoCommandResult, LayerDto,
@@ -8,8 +8,8 @@ use crate::events;
 use crate::AppState;
 use pf_codec::{DetectedProtection, ProtectedPayload, ProtectionSource};
 use pf_core::{
-    ImageDoc, ImageFormat, Layer, NormalizedRect, Operation, OperationResult, OperationType,
-    PfError, PfResult, PixelImage, ProtectionTag, Recipe,
+    ImageDoc, ImageFormat, Layer, LayerKind, NormalizedRect, Operation, OperationResult,
+    OperationType, PfError, PfResult, PixelImage, ProtectionTag, Recipe,
 };
 use serde::Deserialize;
 use serde_json::{json, Value as JsonValue};
@@ -52,6 +52,8 @@ struct ConvertOptions {
     sidecar: Option<String>,
     /// 有保护区域时是否明确允许导出无跨会话标记的成品，默认 false。
     allow_unprotected: Option<bool>,
+    /// 是否确认把可见马赛克图层烘焙为不可逆像素覆盖，默认 false。
+    bake_mosaic: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -183,6 +185,7 @@ fn operation_result(doc: &ImageDoc, message: impl Into<String>) -> PfResult<Oper
         message: message.into(),
         width: doc.width,
         height: doc.height,
+        layers: doc.layers.clone(),
         protection_tags: doc.protection_tags.clone(),
         protection_source: doc.protection_source.clone(),
         protection_warnings: doc.protection_warnings.clone(),
@@ -319,10 +322,31 @@ fn add_annotation_service(
 ) -> PfResult<LayerDto> {
     let _transaction = lock_edits(state)?;
     let mut doc = load_doc(state, doc_id)?;
+    if doc.layers.len() >= pf_annotation::MAX_LAYERS {
+        return Err(PfError::InvalidInput(format!(
+            "单个文档最多允许 {} 个图层",
+            pf_annotation::MAX_LAYERS
+        )));
+    }
     let id = if layer.id.is_empty() { Uuid::new_v4() } else { parse_uuid(&layer.id)? };
-    let layer_dto = LayerDto { id: id.to_string(), ..layer };
-    let layer = Layer::try_from(&layer_dto)?;
+    if doc.layers.iter().any(|existing| existing.id == id) {
+        return Err(PfError::InvalidInput(format!("图层 {id} 已存在，请使用更新命令")));
+    }
+    let z_order = doc
+        .layers
+        .iter()
+        .map(|existing| existing.z_order)
+        .max()
+        .unwrap_or(0)
+        .checked_add(1)
+        .ok_or_else(|| PfError::InvalidInput("图层层级已达上限".into()))?;
+    let layer_dto = LayerDto { id: id.to_string(), z_order, ..layer };
+    let layer = pf_annotation::prepare_layer(Layer::try_from(&layer_dto)?)?;
     doc.layers.push(layer.clone());
+    doc.operations.push(Operation {
+        op_type: OperationType::Annotate,
+        params: json!({ "action": "add", "layer_id": id }),
+    });
     save_doc(state, doc)?;
     LayerDto::try_from(&layer)
 }
@@ -334,6 +358,79 @@ pub fn add_annotation(
     layer: LayerDto,
 ) -> CommandResult<LayerDto> {
     add_annotation_service(&state, &doc_id, layer).cmd()
+}
+
+/// 更新一个已有标注的几何、样式、层级或可见性。
+///
+/// 路径中的 `layer.id` 是唯一定位依据；不允许借更新替换成另一个 UUID，
+/// 也不允许通过该接口新增图层。
+fn update_annotation_service(
+    state: &AppState,
+    doc_id: &str,
+    layer: LayerDto,
+) -> PfResult<LayerDto> {
+    let _transaction = lock_edits(state)?;
+    let mut doc = load_doc(state, doc_id)?;
+    let id = parse_uuid(&layer.id)?;
+    let index = doc
+        .layers
+        .iter()
+        .position(|existing| existing.id == id)
+        .ok_or_else(|| PfError::InvalidInput(format!("待更新图层 {id} 不存在")))?;
+    let previous = doc.layers[index].clone();
+    let mut updated = Layer::try_from(&layer)?;
+    updated.id = previous.id;
+    updated.z_order = previous.z_order;
+    updated = pf_annotation::prepare_layer(updated)?;
+    doc.layers[index] = updated.clone();
+    doc.operations.push(Operation {
+        op_type: OperationType::Annotate,
+        params: json!({ "action": "update", "layer_id": id }),
+    });
+    save_doc(state, doc)?;
+    LayerDto::try_from(&updated)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn update_annotation(
+    state: State<'_, AppState>,
+    doc_id: String,
+    layer: LayerDto,
+) -> CommandResult<LayerDto> {
+    update_annotation_service(&state, &doc_id, layer).cmd()
+}
+
+/// 删除一个普通标注图层；不会改动工作像素或保护区域。
+fn delete_annotation_service(
+    state: &AppState,
+    doc_id: &str,
+    layer_id: &str,
+) -> PfResult<OperationResultDto> {
+    let _transaction = lock_edits(state)?;
+    let mut doc = load_doc(state, doc_id)?;
+    let id = parse_uuid(layer_id)?;
+    let index = doc
+        .layers
+        .iter()
+        .position(|existing| existing.id == id)
+        .ok_or_else(|| PfError::InvalidInput(format!("待删除图层 {id} 不存在")))?;
+    let removed = doc.layers.remove(index);
+    doc.operations.push(Operation {
+        op_type: OperationType::Annotate,
+        params: json!({ "action": "delete", "layer_id": id, "kind": removed.kind }),
+    });
+    let result = operation_result(&doc, "标注图层已删除；原图像素和保护区域未改变")?;
+    save_doc(state, doc)?;
+    Ok(result)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn delete_annotation(
+    state: State<'_, AppState>,
+    doc_id: String,
+    layer_id: String,
+) -> CommandResult<OperationResultDto> {
+    delete_annotation_service(&state, &doc_id, &layer_id).cmd()
 }
 
 fn crop_image_service(
@@ -353,10 +450,17 @@ fn crop_image_service(
         image.width(),
         image.height(),
     )?;
+    let layers = pf_annotation::remap_layers_for_crop(
+        &doc.layers,
+        normalized,
+        image.width(),
+        image.height(),
+    )?;
     state.put_image(doc.id, cropped)?;
     doc.width = width;
     doc.height = height;
     doc.protection_tags = protection_tags;
+    doc.layers = layers;
     doc.operations.push(Operation {
         op_type: OperationType::Crop,
         params: json!({ "x": x, "y": y, "width": width, "height": height }),
@@ -478,8 +582,52 @@ fn convert_service(
         quality: options.quality.unwrap_or(90),
         matte: options.matte.as_deref().map(parse_hex_color).transpose()?.unwrap_or([255, 255, 255, 255]),
     };
-    let image = state.get_image(doc.id)?;
-    let mut bytes = pf_codec::encode_memory(&image, format, encode_options)?;
+    let original_image = state.get_image(doc.id)?;
+    // baked_image 只包含不可逆马赛克覆盖，成功后才成为新的可编辑底图；
+    // export_image 还会合成普通矢量标注，绝不能反向写回工作副本。
+    let mut baked_image = original_image.clone();
+    let mosaic_layers: Vec<Layer> = doc
+        .layers
+        .iter()
+        .filter(|layer| layer.visible && layer.kind == LayerKind::Mosaic)
+        .cloned()
+        .collect();
+    if !mosaic_layers.is_empty() && options.bake_mosaic != Some(true) {
+        return Err(PfError::ConfirmationRequired(format!(
+            "导出包含 {} 个可见马赛克图层；继续将不可逆覆盖其下方像素并登记保护区域",
+            mosaic_layers.len()
+        )));
+    }
+    // 所有马赛克先完成保护校验和像素烘焙，再合成普通标注。任何失败都只
+    // 影响导出副本，AppState 中的工作图像要等文件成功写入后才提交。
+    for layer in &mosaic_layers {
+        pf_annotation::prepare_layer(layer.clone())?;
+        pf_annotation::assert_unprotected(
+            layer.rect,
+            &doc.protection_tags,
+            original_image.width(),
+            original_image.height(),
+        )?;
+        let style = pf_annotation::parse_style(layer.kind, &layer.style)?;
+        let block = ((style.block_size * original_image.height() as f32 / 1000.0).round() as u32)
+            .clamp(2, 100);
+        pf_image::apply_mask_with_block(
+            &mut baked_image,
+            layer.rect,
+            pf_image::MaskStyle::Pixel,
+            [0, 0, 0, 255],
+            block,
+        )?;
+    }
+    let mut export_image = baked_image.clone();
+    let ordinary_layers: Vec<Layer> = doc
+        .layers
+        .iter()
+        .filter(|layer| layer.kind != LayerKind::Mosaic)
+        .cloned()
+        .collect();
+    pf_annotation::render_layers(&mut export_image, &ordinary_layers)?;
+    let mut bytes = pf_codec::encode_memory(&export_image, format, encode_options)?;
 
     let normalized_format = serde_json::to_value(format)?
         .as_str()
@@ -535,7 +683,17 @@ fn convert_service(
     if !matches!(sidecar_mode.as_str(), "auto" | "always" | "never") {
         return Err(PfError::InvalidInput("sidecar 仅支持 auto/always/never".into()));
     }
-    let has_tags = !doc.protection_tags.is_empty();
+    let new_protection_tags: Vec<ProtectionTag> = mosaic_layers
+        .iter()
+        .map(|layer| ProtectionTag {
+            rect: layer.rect,
+            format_version: 1,
+            app_version: env!("CARGO_PKG_VERSION").to_string(),
+        })
+        .collect();
+    let mut effective_tags = doc.protection_tags.clone();
+    effective_tags.extend(new_protection_tags.clone());
+    let has_tags = !effective_tags.is_empty();
     let can_embed = matches!(format, ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::Webp);
     // sidecar 选项只控制侧车，不关闭格式本身可用的内嵌能力：
     // auto=可内嵌则内嵌、不能内嵌则侧车；always=始终额外写侧车；
@@ -570,7 +728,7 @@ fn convert_service(
     }
 
     let payload = ProtectedPayload::from_tags(
-        doc.protection_tags.clone(),
+        effective_tags.clone(),
         env!("CARGO_PKG_VERSION").to_string(),
     );
     if embed_tags {
@@ -709,23 +867,64 @@ fn convert_service(
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    if !mosaic_layers.is_empty() {
+        let baked_ids: std::collections::HashSet<Uuid> =
+            mosaic_layers.iter().map(|layer| layer.id).collect();
+        doc.layers.retain(|layer| !baked_ids.contains(&layer.id));
+        doc.protection_tags = effective_tags;
+        // 旧警告描述的是打开源图时的探测结果；烘焙后的新区域已按本次
+        // 导出策略处理，不能继续显示“未检测到标记/侧车不存在”。
+        doc.protection_warnings.clear();
+        doc.protection_source = if embed_tags && write_sidecar {
+            "embedded_with_sidecar".into()
+        } else if embed_tags {
+            "embedded".into()
+        } else if write_sidecar {
+            "sidecar".into()
+        } else {
+            "none".into()
+        };
+        state.put_image(doc.id, baked_image)?;
+    }
     doc.operations.push(Operation {
-        op_type: OperationType::Convert,
+        op_type: if mosaic_layers.is_empty() {
+            OperationType::Convert
+        } else {
+            OperationType::Mask
+        },
         params: json!({
             "target": args.target,
             "output_path": output_path,
             "quality": encode_options.quality,
             "protection": protection_message,
+            "baked_mosaic_layers": mosaic_layers.iter().map(|layer| layer.id).collect::<Vec<_>>(),
         }),
     });
+    let layers = doc.layers.iter().map(LayerDto::try_from).collect::<PfResult<Vec<_>>>()?;
+    let protection_tags = doc
+        .protection_tags
+        .iter()
+        .map(serde_json::to_value)
+        .collect::<Result<Vec<_>, _>>()?;
+    let protection_source = doc.protection_source.clone();
+    let protection_warnings = doc.protection_warnings.clone();
     save_doc(state, doc)?;
     if embed_tags || write_sidecar {
         protection_message = format!("{protection_message}；重新打开成品即可恢复保护区域");
     }
+    if !mosaic_layers.is_empty() {
+        protection_message = format!("{protection_message}；{} 个马赛克图层已不可逆烘焙", mosaic_layers.len());
+    }
     Ok(OutputDto {
         format: normalized_format,
         output_path: Some(output_path.to_string_lossy().into_owned()),
-        message: format!("已导出 {}×{} 图像；{protection_message}", image.width(), image.height()),
+        message: format!("已导出 {}×{} 图像；{protection_message}", original_image.width(), original_image.height()),
+        layers,
+        protection_tags,
+        protection_source,
+        protection_warnings,
+        width: original_image.width(),
+        height: original_image.height(),
     })
 }
 
@@ -750,7 +949,7 @@ pub fn clear_metadata(
         op_type: OperationType::ClearMetadata,
         params: json!({ "scope": scope }),
     });
-    let result = operation_result(&doc, "EXIF/GPS 将在导出重编码时移除；私有标记持久化协议待 T-015 接入")?;
+    let result = operation_result(&doc, "EXIF/GPS 将在导出重编码时移除；PixelForge 私有保护标记会按当前格式策略保留")?;
     save_doc(&state, doc)?;
     Ok(result)
 }
@@ -1399,6 +1598,7 @@ mod tests {
             id: String::new(),
             kind: "rectangle".into(),
             rect: RectDto { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
+            points: Vec::new(),
             style: json!({"color": "#ff0000"}),
             z_order: 1,
             visible: true,
@@ -1408,6 +1608,287 @@ mod tests {
         let stored = state.get_doc(doc.id).unwrap();
         assert_eq!(stored.layers.len(), 1);
         assert_eq!(stored.layers[0].id.to_string(), saved.id);
+    }
+
+    fn annotation_dto(kind: &str, rect: RectDto, style: JsonValue) -> LayerDto {
+        LayerDto {
+            id: String::new(),
+            kind: kind.into(),
+            rect,
+            points: Vec::new(),
+            style,
+            z_order: 0,
+            visible: true,
+        }
+    }
+
+    #[test]
+    fn annotation_update_delete_and_crop_keep_document_consistent() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp);
+        let doc = open_path(&state, &source).unwrap();
+        let first = add_annotation_service(
+            &state,
+            &doc.id.to_string(),
+            annotation_dto("rectangle", RectDto { x: 0.1, y: 0.1, width: 0.2, height: 0.2 }, json!({})),
+        )
+        .unwrap();
+        let second = add_annotation_service(
+            &state,
+            &doc.id.to_string(),
+            annotation_dto("number", RectDto { x: 0.6, y: 0.6, width: 0.2, height: 0.2 }, json!({"number": 2})),
+        )
+        .unwrap();
+        assert_eq!(first.z_order + 1, second.z_order);
+
+        let mut update = first.clone();
+        update.rect = RectDto { x: 0.2, y: 0.2, width: 0.3, height: 0.3 };
+        update.visible = false;
+        let updated = update_annotation_service(&state, &doc.id.to_string(), update).unwrap();
+        assert_eq!(updated.rect.x, 0.2);
+        assert!(!updated.visible);
+        assert_eq!(updated.z_order, first.z_order);
+        assert!(update_annotation_service(
+            &state,
+            &doc.id.to_string(),
+            LayerDto { id: Uuid::new_v4().to_string(), ..first.clone() },
+        )
+        .is_err());
+
+        let cropped = crop_image_service(
+            &state,
+            &doc.id.to_string(),
+            RectDto { x: 0.0, y: 0.0, width: 0.5, height: 0.5 },
+        )
+        .unwrap();
+        assert_eq!(cropped.layers.len(), 1, "序号位于裁剪框外，应被移除");
+        assert_eq!(cropped.layers[0].id, first.id);
+        // 8×6 底图上，裁剪框右/下边界分别向上取整为 4×3；图层覆盖
+        // x=1..4，因此重映射后的 x=0.25、width=0.75。
+        assert!((cropped.layers[0].rect.x - 0.25).abs() < 1e-5);
+        assert!((cropped.layers[0].rect.width - 0.75).abs() < 1e-5);
+
+        let deleted = delete_annotation_service(&state, &doc.id.to_string(), &first.id).unwrap();
+        assert!(deleted.layers.is_empty());
+        assert!(delete_annotation_service(&state, &doc.id.to_string(), &first.id).is_err());
+        assert!(state.get_image(doc.id).is_ok(), "删除标注不得清除工作图像");
+    }
+
+    #[test]
+    fn convert_renders_all_ordinary_annotations_into_real_png() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp);
+        let doc = open_path(&state, &source).unwrap();
+        let specs = [
+            ("rectangle", json!({"color": "#ff0000"})),
+            ("arrow", json!({"color": "#00ff00"})),
+            ("number", json!({"number": 1})),
+            ("brush", json!({"color": "#0000ff"})),
+            ("text", json!({"text": "Test"})),
+        ];
+        for (index, (kind, style)) in specs.into_iter().enumerate() {
+            let mut dto = annotation_dto(
+                kind,
+                RectDto { x: 0.05 + index as f32 * 0.15, y: 0.2, width: 0.12, height: 0.3 },
+                style,
+            );
+            if kind == "arrow" || kind == "brush" {
+                dto.points = vec![
+                    crate::dto::PointDto { x: 0.05 + index as f32 * 0.15, y: 0.5 },
+                    crate::dto::PointDto { x: 0.17 + index as f32 * 0.15, y: 0.25 },
+                ];
+            }
+            add_annotation_service(&state, &doc.id.to_string(), dto).unwrap();
+        }
+        let output = temp.path().join("annotated.png");
+        let result = export_to(&state, doc.id, "png", &output, json!({})).unwrap();
+        assert_eq!(result.layers.len(), 5, "普通标注导出后仍可继续编辑");
+        let bytes = std::fs::read(&output).unwrap();
+        let (_, decoded) = pf_codec::decode_bytes(&bytes, ImageFormat::Png).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (8, 6));
+        assert!(decoded.as_rgba().chunks_exact(4).any(|pixel| pixel[0] > 150 && pixel[1] < 120), "导出图应包含标注颜色");
+    }
+
+    #[test]
+    fn mosaic_export_requires_confirmation_and_commits_protection_after_write() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = temp.path().join("textured-source.png");
+        let pixels: Vec<u8> = (0..8 * 6)
+            .flat_map(|index| {
+                let x = index % 8;
+                let y = index / 8;
+                [((x * 29 + y * 7) % 256) as u8, ((x * 11 + y * 31) % 256) as u8, ((x * 7 + y * 13) % 256) as u8, 255]
+            })
+            .collect();
+        let textured = PixelImage::from_rgba(8, 6, pixels).unwrap();
+        let source_bytes = pf_codec::encode_memory(&textured, ImageFormat::Png, Default::default()).unwrap();
+        std::fs::write(&source, source_bytes).unwrap();
+        let doc = open_path(&state, &source).unwrap();
+        let original_image = state.get_image(doc.id).unwrap();
+        let mosaic = add_annotation_service(
+            &state,
+            &doc.id.to_string(),
+            annotation_dto("mosaic", RectDto { x: 0.1, y: 0.1, width: 0.3, height: 0.3 }, json!({"block_size": 4})),
+        )
+        .unwrap();
+        let output = temp.path().join("baked.png");
+        let rejected = export_to(&state, doc.id, "png", &output, json!({}));
+        assert!(matches!(rejected, Err(PfError::ConfirmationRequired(_))));
+        assert!(!output.exists());
+        assert_eq!(state.get_doc(doc.id).unwrap().layers.len(), 1);
+        assert_eq!(state.get_image(doc.id).unwrap(), original_image);
+
+        let confirmed = export_to(
+            &state,
+            doc.id,
+            "png",
+            &output,
+            json!({ "bake_mosaic": true }),
+        )
+        .unwrap();
+        assert!(confirmed.layers.is_empty());
+        assert_eq!(confirmed.protection_tags.len(), 1);
+        let stored = state.get_doc(doc.id).unwrap();
+        assert!(stored.layers.is_empty());
+        assert_eq!(stored.protection_tags.len(), 1);
+        assert_ne!(state.get_image(doc.id).unwrap(), original_image);
+
+        let reopened = open_path(&state, &output).unwrap();
+        assert_eq!(reopened.protection_tags.len(), 1);
+        assert_eq!(reopened.protection_source, "embedded");
+        let rejected = apply_mask_service(
+            &state,
+            &reopened.id.to_string(),
+            vec![RectDto { x: 0.12, y: 0.12, width: 0.1, height: 0.1 }],
+            "solid".into(),
+        );
+        assert!(matches!(rejected, Err(PfError::ProtectionViolation(_))));
+        assert!(delete_annotation_service(&state, &doc.id.to_string(), &mosaic.id).is_err());
+    }
+
+    #[test]
+    fn overlapping_mosaic_is_rejected_before_export() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp);
+        let doc = open_path(&state, &source).unwrap();
+        mask_first_region(&state, doc.id);
+        let before = state.get_image(doc.id).unwrap();
+        add_annotation_service(
+            &state,
+            &doc.id.to_string(),
+            annotation_dto("mosaic", RectDto { x: 0.15, y: 0.15, width: 0.2, height: 0.2 }, json!({})),
+        )
+        .unwrap();
+        let output = temp.path().join("overlap.png");
+        let result = export_to(
+            &state,
+            doc.id,
+            "png",
+            &output,
+            json!({ "bake_mosaic": true }),
+        );
+        assert!(matches!(result, Err(PfError::ProtectionViolation(_))));
+        assert!(!output.exists());
+        assert_eq!(state.get_image(doc.id).unwrap(), before);
+        assert_eq!(state.get_doc(doc.id).unwrap().protection_tags.len(), 1);
+    }
+
+    #[test]
+    fn baking_does_not_flatten_ordinary_annotations_into_working_image() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = temp.path().join("large.png");
+        let image = PixelImage::from_rgba(64, 64, vec![220; 64 * 64 * 4]).unwrap();
+        let bytes = pf_codec::encode_memory(&image, ImageFormat::Png, Default::default()).unwrap();
+        std::fs::write(&source, bytes).unwrap();
+        let doc = open_path(&state, &source).unwrap();
+        add_annotation_service(
+            &state,
+            &doc.id.to_string(),
+            annotation_dto("rectangle", RectDto { x: 0.6, y: 0.1, width: 0.2, height: 0.2 }, json!({"color": "#ff000080", "stroke_width": 8})),
+        )
+        .unwrap();
+        add_annotation_service(
+            &state,
+            &doc.id.to_string(),
+            annotation_dto("mosaic", RectDto { x: 0.1, y: 0.1, width: 0.2, height: 0.2 }, json!({})),
+        )
+        .unwrap();
+        let output = temp.path().join("once.png");
+        export_to(&state, doc.id, "png", &output, json!({ "bake_mosaic": true })).unwrap();
+        let after_first = state.get_image(doc.id).unwrap();
+        let second_output = temp.path().join("twice.png");
+        export_to(&state, doc.id, "png", &second_output, json!({})).unwrap();
+        assert_eq!(state.get_image(doc.id).unwrap(), after_first, "普通标注只能合成到导出副本");
+        let first_bytes = std::fs::read(&output).unwrap();
+        let second_bytes = std::fs::read(&second_output).unwrap();
+        let first = pf_codec::decode_bytes(&first_bytes, ImageFormat::Png).unwrap().1;
+        let second = pf_codec::decode_bytes(&second_bytes, ImageFormat::Png).unwrap().1;
+        assert_eq!(first.as_rgba(), second.as_rgba(), "半透明普通标注只能合成一次；若写入工作底图，第二次会更深");
+    }
+
+    #[test]
+    fn failed_mosaic_export_does_not_commit_image_layers_or_tags() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp);
+        let doc = open_path(&state, &source).unwrap();
+        let original_image = state.get_image(doc.id).unwrap();
+        add_annotation_service(
+            &state,
+            &doc.id.to_string(),
+            annotation_dto("mosaic", RectDto { x: 0.1, y: 0.1, width: 0.3, height: 0.3 }, json!({})),
+        )
+        .unwrap();
+        // 目标是一个已存在目录，原子替换必然失败；不启用覆盖以直接触发路径错误。
+        let output = temp.path().join("directory-target.png");
+        std::fs::create_dir(&output).unwrap();
+        let result = export_to(
+            &state,
+            doc.id,
+            "png",
+            &output,
+            json!({ "bake_mosaic": true, "overwrite": true }),
+        );
+        assert!(result.is_err());
+        let stored = state.get_doc(doc.id).unwrap();
+        assert_eq!(stored.layers.len(), 1);
+        assert!(stored.protection_tags.is_empty());
+        assert_eq!(state.get_image(doc.id).unwrap(), original_image);
+    }
+
+    #[test]
+    fn failed_crop_does_not_replace_image_or_layers() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp);
+        let doc = open_path(&state, &source).unwrap();
+        let before_image = state.get_image(doc.id).unwrap();
+        let rect = RectDto { x: 0.0, y: 0.0, width: 1.0, height: 1.0 };
+        let mut before_doc = state.get_doc(doc.id).unwrap();
+        // 绕过新增接口的 500 上限，构造旧版本或批量恢复可能留下的超限文档，
+        // 专门验证裁剪失败时不会部分写回。
+        for index in 0..=pf_annotation::MAX_LAYERS {
+            before_doc.layers.push(Layer {
+                id: Uuid::new_v4(),
+                kind: LayerKind::Rectangle,
+                rect: NormalizedRect { x: 0.0, y: 0.0, width: 1.0, height: 1.0 },
+                points: Vec::new(),
+                style: json!({}),
+                z_order: index as u32 + 1,
+                visible: true,
+            });
+        }
+        state.put_doc(before_doc.clone()).unwrap();
+        let result = crop_image_service(&state, &doc.id.to_string(), rect);
+        assert!(result.is_err());
+        assert_eq!(state.get_image(doc.id).unwrap(), before_image);
+        assert_eq!(state.get_doc(doc.id).unwrap().layers.len(), before_doc.layers.len());
+        assert_eq!(state.get_doc(doc.id).unwrap().width, before_doc.width);
     }
 
     #[test]

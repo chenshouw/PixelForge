@@ -27,6 +27,9 @@ export function ConvertView() {
   const protectionTags = useEditorStore((state) => state.protectionTags);
   const protectionSource = useEditorStore((state) => state.protectionSource);
   const protectionWarnings = useEditorStore((state) => state.protectionWarnings);
+  const layers = useEditorStore((state) => state.layers);
+  const selectedLayerId = useEditorStore((state) => state.selectedLayerId);
+  const selectLayer = useEditorStore((state) => state.selectLayer);
   const [path, setPath] = useState('');
   const [target, setTarget] = useState('webp');
   const [quality, setQuality] = useState(90);
@@ -35,11 +38,13 @@ export function ConvertView() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [confirmMosaic, setConfirmMosaic] = useState(false);
   const [sidecarMode, setSidecarMode] = useState<SidecarMode>('auto');
   const [allowUnprotected, setAllowUnprotected] = useState(false);
+  const visibleMosaicCount = layers.filter((layer) => layer.visible && layer.kind === 'mosaic').length;
   const needsUnprotectedConfirm = needsUnprotectedConfirmation({
     target,
-    tagCount: protectionTags.length,
+    tagCount: protectionTags.length + visibleMosaicCount,
     sidecarMode,
   });
 
@@ -73,7 +78,8 @@ export function ConvertView() {
             })()}>打开</button>
           </div>
           <ImageCanvas docId={docId} width={docSize.width} height={docSize.height}
-            revision={revision} loadPreview={preview} />
+            revision={revision} layers={layers} selectedLayerId={selectedLayerId}
+            activeTool="select" onSelectLayer={selectLayer} loadPreview={preview} />
           <div className="toolbar">
             <select aria-label="目标格式" value={target} onChange={(event) => setTarget(event.target.value)}>
               {FORMATS.filter((format) => format.writable).map((format) => (
@@ -113,6 +119,10 @@ export function ConvertView() {
               </label>
             )}
             <button type="button" disabled={busy || !docId} onClick={() => {
+              if (visibleMosaicCount > 0) {
+                setConfirmMosaic(true);
+                return;
+              }
               if (needsUnprotectedConfirm && !allowUnprotected) {
                 setMessage('请先勾选无标记导出确认，或把侧车策略改为自动/始终');
                 return;
@@ -152,6 +162,7 @@ export function ConvertView() {
               matte: '#ffffff',
               sidecar: sidecarMode,
               allow_unprotected: allowUnprotected,
+              bake_mosaic: true,
             });
             setConfirm(false);
             setMessage(`${result.message}；输出：${result.output_path ?? '未知'}`);
@@ -161,6 +172,20 @@ export function ConvertView() {
             setBusy(false);
           }
         })()}
+      />
+      <ConfirmDialog
+        open={confirmMosaic}
+        title="确认烘焙马赛克并转换？"
+        message={`当前有 ${visibleMosaicCount} 个可见马赛克图层。继续将不可逆覆盖下方像素、移除图层并登记保护区域；此操作没有撤销。`}
+        onCancel={() => setConfirmMosaic(false)}
+        onConfirm={() => {
+          setConfirmMosaic(false);
+          if (needsUnprotectedConfirm && !allowUnprotected) {
+            setMessage('请先勾选无标记导出确认，或把侧车策略改为自动/始终，再点击转换');
+            return;
+          }
+          setConfirm(true);
+        }}
       />
     </section>
   );

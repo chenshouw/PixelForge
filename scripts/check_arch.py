@@ -36,6 +36,7 @@ ALLOWED: dict[str, set[str]] = {
 
 EXPECTED_COMMANDS = [
     "open_image", "decode_bytes", "detect_sensitive", "apply_mask", "add_annotation",
+    "update_annotation", "delete_annotation",
     "crop_image", "resize_image", "apply_preset", "render_preview", "convert",
     "clear_metadata", "infer_superres", "inpaint", "matting", "build_animation",
     "run_batch", "cancel_job", "save_recipe", "list_recipes", "rename_output",
@@ -147,7 +148,7 @@ def main() -> int:
         for error in errors:
             print(f"  - {error}")
         return 1
-    print("架构守卫通过：10 crate 依赖方向、前端分层、22 条 IPC 命令与 5 类事件均符合 SDD。")
+    print("架构守卫通过：10 crate 依赖方向、前端分层、24 条 IPC 命令与 5 类事件均符合 SDD。")
     return 0
 
 
