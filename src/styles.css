@@ -166,6 +166,17 @@ button:disabled { cursor: not-allowed; background: #9ca3af; border-color: #9ca3a
 .layer-properties .field { margin-bottom: 10px; font-size: 12px; color: #475569; }
 .layer-properties input[type="color"] { width: 100%; height: 32px; padding: 2px; }
 .image-canvas.saving { cursor: wait; }
+.preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.preset-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px; text-align: left; }
+.preset-card strong { font-size: 12px; }
+.preset-card span { font-size: 10px; line-height: 1.4; opacity: .8; }
+.preset-card.active { outline: 2px solid #93c5fd; outline-offset: 1px; }
+.preset-controls { gap: 10px; }
+.preset-strength-help { margin: -4px 0 0; line-height: 1.45; }
+.preset-reset-geometry { padding: 6px 8px; font-size: 11px; }
+.preset-colors, .preset-numeric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.preset-numeric-grid .field { font-size: 11px; }
+.preset-colors input[type="color"] { width: 100%; height: 32px; padding: 2px; }
 
 .muted { color: #6b7280; font-size: 12px; }
 .status { min-height: 20px; color: #1d4ed8; }

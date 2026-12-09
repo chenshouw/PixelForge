@@ -4,14 +4,21 @@ mod geometry;
 mod render;
 mod style;
 
-pub use geometry::{move_layer, remap_layers_for_crop, scale_layer};
-pub use render::{default_font_candidates, render_layer, render_layers, render_layers_with_font};
+pub use geometry::{
+    move_layer, remap_for_canvas_extension, remap_layers_for_crop, scale_layer,
+};
+pub use render::{
+    default_font_candidates, draw_watermark, mosaic_block_size, render_layer, render_layers,
+    render_layers_with_font,
+};
 pub use style::{
     bounds_for_points, parse_style, prepare_layer, prepare_layers, LayerStyle, MAX_BRUSH_POINTS,
     MAX_LAYERS, MAX_TEXT_CHARS, MIN_BOUNDS,
 };
 
-use pf_core::{Layer, LayerKind, NormalizedRect, PfError, PfResult, ProtectionTag, PixelRect};
+use pf_core::{
+    Layer, LayerKind, NormalizedRect, PfError, PfResult, ProtectionTag, PixelBounds, PixelRect,
+};
 
 pub fn denormalize(rect: NormalizedRect, width: u32, height: u32) -> PfResult<(f32, f32, f32, f32)> {
     if !rect.is_valid() || width == 0 || height == 0 {
@@ -27,6 +34,70 @@ pub fn denormalize(rect: NormalizedRect, width: u32, height: u32) -> PfResult<(f
 
 fn overlaps(a: PixelRect, b: PixelRect) -> bool {
     a.intersection(b).is_some()
+}
+
+/// 返回保护标签在指定画布上的实际整数像素覆盖范围。
+///
+/// 优先使用与当前尺寸匹配的精确边界；尺寸不符或旧数据没有边界时，回退到
+/// 归一化矩形的保守 floor/ceil 量化。这样会话内平移不会因浮点往返扩大
+/// 保护区，而从文件恢复的旧标记仍保持原有覆盖口径。
+///
+/// # 参数
+/// - `tag`：待解释的保护标签。
+/// - `canvas_width` / `canvas_height`：当前工作图像尺寸。
+///
+/// # 异常
+/// 归一化区域无效、精确边界越界或区域映射为空时返回 [`PfError`]。
+pub fn protection_pixels(
+    tag: &ProtectionTag,
+    canvas_width: u32,
+    canvas_height: u32,
+) -> PfResult<PixelRect> {
+    if let Some(bounds) = tag.pixel_bounds {
+        if bounds.canvas_width == canvas_width && bounds.canvas_height == canvas_height {
+            let rect = PixelRect {
+                x: bounds.x,
+                y: bounds.y,
+                width: bounds.width,
+                height: bounds.height,
+            };
+            if rect.width > 0
+                && rect.height > 0
+                && rect.x < canvas_width
+                && rect.y < canvas_height
+                && rect.x.saturating_add(rect.width) <= canvas_width
+                && rect.y.saturating_add(rect.height) <= canvas_height
+            {
+                return Ok(rect);
+            }
+            return Err(PfError::InvalidInput("保护标签的精确像素边界越界".into()));
+        }
+    }
+    PixelRect::from_normalized(tag.rect, canvas_width, canvas_height)
+}
+
+/// 为当前画布上的整数保护区构造会话内精确边界。
+///
+/// 归一化 `rect` 同步更新，供 DTO 与持久化使用；`pixel_bounds` 额外保留
+/// 原始整数边界，避免下一次读取时再次向外取整。
+fn tag_with_pixels(
+    tag: &ProtectionTag,
+    pixels: PixelRect,
+    canvas_width: u32,
+    canvas_height: u32,
+) -> PfResult<ProtectionTag> {
+    Ok(ProtectionTag {
+        rect: pixels.to_normalized(canvas_width, canvas_height)?,
+        pixel_bounds: Some(PixelBounds {
+            canvas_width,
+            canvas_height,
+            x: pixels.x,
+            y: pixels.y,
+            width: pixels.width,
+            height: pixels.height,
+        }),
+        ..tag.clone()
+    })
 }
 
 /// SDD 3.5.5：任何像素改写操作都必须先查询保护标记。
@@ -50,7 +121,7 @@ pub fn assert_unprotected(
 ) -> PfResult<()> {
     let target = PixelRect::from_normalized(rect, canvas_width, canvas_height)?;
     for tag in tags {
-        let protected = PixelRect::from_normalized(tag.rect, canvas_width, canvas_height)?;
+        let protected = protection_pixels(tag, canvas_width, canvas_height)?;
         if overlaps(target, protected) {
             return Err(PfError::ProtectionViolation(
                 "区域含打码保护标记，不可还原或覆盖".into(),
@@ -81,31 +152,17 @@ pub fn remap_protection_tags_for_crop(
     let crop_pixels = PixelRect::from_normalized(crop, canvas_width, canvas_height)?;
     let mut result = Vec::new();
     for tag in tags {
-        let protected = PixelRect::from_normalized(tag.rect, canvas_width, canvas_height)?;
+        let protected = protection_pixels(tag, canvas_width, canvas_height)?;
         let Some(intersection) = protected.intersection(crop_pixels) else {
             continue;
         };
-        let x = (intersection.x - crop_pixels.x) as f32 / crop_pixels.width as f32;
-        let y = (intersection.y - crop_pixels.y) as f32 / crop_pixels.height as f32;
-        let right = (intersection.x + intersection.width - crop_pixels.x) as f32
-            / crop_pixels.width as f32;
-        let bottom = (intersection.y + intersection.height - crop_pixels.y) as f32
-            / crop_pixels.height as f32;
-        let rect = NormalizedRect {
-            x,
-            y,
-            width: (right - x).max(f32::EPSILON),
-            height: (bottom - y).max(f32::EPSILON),
+        let cropped = PixelRect {
+            x: intersection.x - crop_pixels.x,
+            y: intersection.y - crop_pixels.y,
+            width: intersection.width,
+            height: intersection.height,
         };
-        // 浮点除法可能让右边界略微超过 1；将宽度收敛到裁剪框内。
-        let rect = NormalizedRect {
-            width: rect.width.min(1.0 - rect.x),
-            height: rect.height.min(1.0 - rect.y),
-            ..rect
-        };
-        if rect.is_valid() {
-            result.push(ProtectionTag { rect, ..tag.clone() });
-        }
+        result.push(tag_with_pixels(tag, cropped, crop_pixels.width, crop_pixels.height)?);
     }
     Ok(result)
 }
@@ -131,6 +188,7 @@ mod tests {
             rect: NormalizedRect { x: 0.2, y: 0.2, width: 0.2, height: 0.2 },
             format_version: 1,
             app_version: "0.1.0".into(),
+            pixel_bounds: None,
         };
         let tags = vec![tag];
         let inside = NormalizedRect { x: 0.25, y: 0.25, width: 0.1, height: 0.1 };
@@ -145,6 +203,7 @@ mod tests {
             rect: NormalizedRect { x: 0.25, y: 0.25, width: 0.5, height: 0.5 },
             format_version: 1,
             app_version: "test".into(),
+            pixel_bounds: None,
         };
         let crop = NormalizedRect { x: 0.5, y: 0.5, width: 0.5, height: 0.5 };
         let mapped = remap_protection_tags_for_crop(&[tag], crop, 100, 100).unwrap();
@@ -160,11 +219,32 @@ mod tests {
     }
 
     #[test]
+    fn stale_pixel_bounds_fall_back_to_normalized_rect() {
+        let rect = NormalizedRect { x: 0.1, y: 0.1, width: 0.2, height: 0.2 };
+        let tag = ProtectionTag {
+            rect,
+            format_version: 1,
+            app_version: "test".into(),
+            pixel_bounds: Some(PixelBounds {
+                canvas_width: 100,
+                canvas_height: 100,
+                x: 10,
+                y: 10,
+                width: 20,
+                height: 20,
+            }),
+        };
+        let pixels = protection_pixels(&tag, 80, 60).unwrap();
+        assert_eq!(pixels, PixelRect::from_normalized(rect, 80, 60).unwrap());
+    }
+
+    #[test]
     fn tiny_regions_overlap_after_pixel_mapping() {
         let tag = ProtectionTag {
             rect: NormalizedRect { x: 0.15, y: 0.15, width: 0.3, height: 0.3 },
             format_version: 1,
             app_version: "test".into(),
+            pixel_bounds: None,
         };
         // 在 10px 画布上，该区域与标记的浮点区间不相交，但都会覆盖像素 (1,1)。
         let tiny = NormalizedRect { x: 0.1, y: 0.1, width: 0.05, height: 0.05 };

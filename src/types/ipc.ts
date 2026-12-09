@@ -30,6 +30,7 @@ export interface LayerDto {
   /** 箭头两个端点或画笔有序轨迹；其它类型为空。 */
   points: PointDto[];
   style: Record<string, unknown>;
+  style_reference_height?: number | null;
   z_order: number;
   visible: boolean;
 }
@@ -128,6 +129,20 @@ export interface ConvertArgs {
   options?: ConvertOptions;
 }
 
+export interface PresetOptions {
+  strength?: number;
+  padding?: number;
+  radius?: number;
+  shadow?: number;
+  border_width?: number;
+  background?: string;
+  border_color?: string;
+  watermark?: boolean;
+  watermark_text?: string;
+  watermark_position?: 'bottom_right' | 'bottom_left' | 'top_right' | 'top_left';
+  watermark_opacity?: number;
+}
+
 export interface InpaintArgs {
   regions: RectDto[];
   mode: string;
@@ -176,7 +191,7 @@ export interface IpcApi {
   deleteAnnotation(docId: string, layerId: string): Promise<OperationResultDto>;
   cropImage(docId: string, rect: RectDto): Promise<OperationResultDto>;
   resizeImage(docId: string, args: ResizeArgs): Promise<OperationResultDto>;
-  applyPreset(docId: string, presetId: string): Promise<OperationResultDto>;
+  applyPreset(docId: string, presetId: string, options?: PresetOptions): Promise<OperationResultDto>;
   renderPreview(docId: string, width: number): Promise<string>;
   convert(docId: string, args: ConvertArgs): Promise<OutputDto>;
   clearMetadata(docId: string, scope: string): Promise<OperationResultDto>;

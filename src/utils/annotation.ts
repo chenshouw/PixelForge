@@ -3,6 +3,23 @@ import type { LayerDto, PointDto, RectDto } from '../types/ipc';
 
 export const MIN_LAYER_SIZE = 0.005;
 
+/**
+ * 计算与后端一致的马赛克目标块边长。
+ *
+ * @param blockSize 样式中的 1000px 参考高度块大小。
+ * @param referenceHeight 图层保存的参考高度；缺省时使用当前图像高度。
+ * @param currentHeight 当前图像高度。
+ * @returns 四舍五入并钳制到 2..100 的像素边长。
+ */
+export function mosaicBlockSize(
+  blockSize: number,
+  referenceHeight: number | null | undefined,
+  currentHeight: number,
+): number {
+  const reference = referenceHeight ?? currentHeight;
+  return Math.min(100, Math.max(2, Math.round(blockSize * reference / 1000)));
+}
+
 export type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
 export interface AnnotationStyle {
@@ -262,6 +279,7 @@ export function makeDraftLayer(
     rect,
     points,
     style: defaultAnnotationStyle(kind, nextNumber(existing)),
+    style_reference_height: null,
     z_order: 0,
     visible: true,
   };

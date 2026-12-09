@@ -5,6 +5,7 @@ import type {
   DetectionDto,
   LayerDto,
   OperationResultDto,
+  PresetOptions,
   RectDto,
   ResizeArgs,
 } from '../types/ipc';
@@ -125,12 +126,11 @@ export function useImageDoc() {
   );
 
   const preset = useCallback(
-    async (presetId: string) => {
-      const result = await ipc.applyPreset(requireDoc(), presetId);
-      bumpRevision();
-      return result;
+    async (presetId: string, options?: PresetOptions) => {
+      const result = await ipc.applyPreset(requireDoc(), presetId, options);
+      return applyOperation(result);
     },
-    [bumpRevision, requireDoc],
+    [applyOperation, requireDoc],
   );
 
   const convert = useCallback(

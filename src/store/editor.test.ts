@@ -8,6 +8,7 @@ function layer(id: string): LayerDto {
     kind: 'rectangle',
     rect: { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
     points: [],
+    style_reference_height: 600,
     style: { color: '#ff0000' },
     z_order: 1,
     visible: true,

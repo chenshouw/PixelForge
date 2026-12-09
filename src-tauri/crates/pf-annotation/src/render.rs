@@ -46,16 +46,24 @@ impl Painter<'_> {
         let x = x as u32;
         let y = y as u32;
         let Some(destination) = self.image.pixel(x, y) else { return };
-        let alpha = color[3] as u32;
-        let inverse = 255 - alpha;
+        // 与 preset 合成一致的 straight-alpha source-over。目标可能是
+        // 透明背景，不能再把 alpha 强制写成 255；否则透明预设上的
+        // 半透明标注/水印会变成不透明像素。
+        let source_alpha = color[3] as f64 / 255.0;
+        let destination_alpha = destination[3] as f64 / 255.0;
+        let output_alpha = source_alpha + destination_alpha * (1.0 - source_alpha);
+        if output_alpha <= f64::EPSILON {
+            self.image.set_pixel_unchecked(x, y, [0, 0, 0, 0]);
+            return;
+        }
         let mut blended = [0u8; 4];
         for channel in 0..3 {
-            blended[channel] = (((color[channel] as u32 * alpha)
-                + (destination[channel] as u32 * inverse)
-                + 127)
-                / 255) as u8;
+            let weighted = color[channel] as f64 * source_alpha
+                + destination[channel] as f64 * destination_alpha * (1.0 - source_alpha);
+            blended[channel] =
+                (weighted / output_alpha).round().clamp(0.0, 255.0) as u8;
         }
-        blended[3] = 255;
+        blended[3] = (output_alpha * 255.0).round().clamp(0.0, 255.0) as u8;
         self.image.set_pixel_unchecked(x, y, blended);
     }
 
@@ -183,9 +191,12 @@ impl Painter<'_> {
         }
     }
 
-    fn draw_mosaic(&mut self, layer: &Layer, style: &LayerStyle) -> PfResult<()> {
+    fn draw_mosaic(&mut self, layer: &Layer, _style: &LayerStyle) -> PfResult<()> {
         let rect = self.rect_pixels(layer.rect)?;
-        let block = ((style.block_size * self.scale).round() as u32).clamp(2, 100).min(rect.width).min(rect.height).max(1);
+        let block = mosaic_block_size(layer, self.height())?
+            .min(rect.width)
+            .min(rect.height)
+            .max(1);
         let end_x = rect.x + rect.width;
         let end_y = rect.y + rect.height;
         let mut block_y = rect.y;
@@ -222,6 +233,32 @@ impl Painter<'_> {
         }
         Ok(())
     }
+}
+
+/// 计算马赛克在当前画布上的目标块边长。
+///
+/// 样式中的 `block_size` 以 1000px 参考高度为基准。预设扩展画布后优先使用
+/// 图层创建时保存的 `style_reference_height`，使导出烘焙与画布预览一致；
+/// 旧图层没有参考高度时回退到当前图像高度。
+///
+/// # 参数
+/// - `layer`：马赛克图层，调用前应已通过样式校验。
+/// - `current_height`：当前工作图像高度，必须大于零。
+///
+/// # 返回
+/// 限制在 2..=100 像素的目标块边长；实际边缘块仍可能更小。
+///
+/// # 异常
+/// 图层不是马赛克、样式非法或当前高度为零时返回 [`PfError`]。
+pub fn mosaic_block_size(layer: &Layer, current_height: u32) -> PfResult<u32> {
+    if layer.kind != LayerKind::Mosaic || current_height == 0 {
+        return Err(PfError::InvalidInput("马赛克图层或当前图像高度无效".into()));
+    }
+    let style = parse_style(layer.kind, &layer.style)?;
+    let reference_height = layer.style_reference_height.unwrap_or(current_height);
+    let scale = reference_height as f32 / REFERENCE_HEIGHT;
+    let pixels = (style.block_size * scale).round().max(2.0) as u32;
+    Ok(pixels.clamp(2, 100))
 }
 
 fn rgba(style: &LayerStyle) -> [u8; 4] {
@@ -454,10 +491,13 @@ pub fn render_layers_with_font(
     } else {
         None
     };
-    let scale = image.height() as f32 / REFERENCE_HEIGHT;
-    let mut painter = Painter { image, scale };
+    let mut painter = Painter { image, scale: 1.0 };
     for layer in &prepared {
+        // 预设扩展画布后保留旧参考高度；旧数据没有该字段时沿用当前高度。
+        painter.scale = layer.style_reference_height.unwrap_or(painter.height()) as f32
+            / REFERENCE_HEIGHT;
         let style = parse_style(layer.kind, &layer.style)?;
+        let layer_scale = painter.scale;
         match layer.kind {
             LayerKind::Rectangle => painter.draw_rectangle(layer, &style)?,
             LayerKind::Arrow => painter.draw_arrow(layer, &style),
@@ -496,12 +536,85 @@ pub fn render_layers_with_font(
                     &style.text,
                     rgba(&style),
                     rect,
-                    style.font_size * scale,
+                    style.font_size * layer_scale,
                     false,
                 )?;
             }
         }
     }
+    Ok(())
+}
+
+/// 在预设画布的指定位置绘制一行用户水印。
+///
+/// # 参数
+/// - `image`：目标画布，通常已完成背景和原图合成。
+/// - `text`：非空、长度不超过 120 字符的用户文本。
+/// - `position`：`bottom_right`、`bottom_left`、`top_right` 或 `top_left`。
+/// - `opacity`：0..=1 的不透明度。
+/// - `margin`：距画布边缘的像素距离；`font_size` 为像素字号。
+///
+/// # 异常
+/// 文本为空/超长、位置非法、字体缺失或缺少字形时返回错误，且调用方应
+/// 在提交前把它视为整个预设操作失败。
+pub fn draw_watermark(
+    image: &mut PixelImage,
+    text: &str,
+    position: &str,
+    color: [u8; 4],
+    margin: u32,
+    font_size: f32,
+) -> PfResult<()> {
+    if text.trim().is_empty() || text.chars().count() > 120 {
+        return Err(PfError::InvalidInput("水印文本无效".into()));
+    }
+    if !matches!(position, "bottom_right" | "bottom_left" | "top_right" | "top_left") {
+        return Err(PfError::InvalidInput("水印位置无效".into()));
+    }
+    let font_data = load_system_font()?;
+    let font = FontVec::try_from_vec(font_data).map_err(|_| {
+        PfError::UnsupportedFormat("水印字体解析失败；请设置 PIXELFORGE_FONT_PATH".into())
+    })?;
+    ensure_glyphs(&font, text)?;
+    let scale = PxScale::from(font_size.max(6.0));
+    let scaled = font.as_scaled(scale);
+    let text_width = text.chars().map(|ch| scaled.h_advance(scaled.glyph_id(ch))).sum::<f32>();
+    let margin = margin as f32;
+    let available_width = image.width() as f32 - margin * 2.0;
+    if text_width > available_width || font_size * 1.25 > image.height() as f32 {
+        return Err(PfError::InvalidInput("水印尺寸超过画布，请缩短文本或减小字号".into()));
+    }
+    let x = if position.ends_with("right") {
+        image.width() as f32 - margin - text_width
+    } else {
+        margin
+    }
+    .max(0.0);
+    let line_height = font_size.max(6.0) * 1.25;
+    if margin * 2.0 + line_height > image.height() as f32 {
+        return Err(PfError::InvalidInput("水印高度超过画布，请减小字号或边距".into()));
+    }
+    let box_y = if position.starts_with("bottom") {
+        (image.height() as f32 - margin - line_height).max(0.0).floor() as u32
+    } else {
+        margin.floor() as u32
+    };
+    let rect = PixelRect {
+        x: x.floor() as u32,
+        y: box_y,
+        width: (text_width.ceil() as u32 + 2).min(image.width().saturating_sub(x.floor() as u32)),
+        height: (line_height.ceil() as u32 + 2).min(image.height().saturating_sub(box_y)),
+    };
+    let mut painter = Painter { image, scale: 1.0 };
+    draw_text(
+        &mut painter,
+        &font,
+        text,
+        color,
+        rect,
+        font_size,
+        false,
+    )?;
     Ok(())
 }
 
@@ -528,6 +641,7 @@ mod tests {
             kind,
             rect,
             points: Vec::new(),
+            style_reference_height: None,
             style,
             z_order: 1,
             visible: true,
@@ -621,6 +735,37 @@ mod tests {
     }
 
     #[test]
+    fn watermark_changes_pixels_at_requested_corner() {
+        let before = image(320, 200);
+        let mut after = before.clone();
+        match draw_watermark(&mut after, "WM", "bottom_right", [30, 40, 50, 220], 12, 20.0) {
+            Ok(()) => {
+                assert!(changed_pixels(&before, &after) > 0);
+                let mut top_left = before.clone();
+                draw_watermark(&mut top_left, "WM", "top_left", [30, 40, 50, 220], 12, 20.0).unwrap();
+                assert!(changed_pixels(&before, &top_left) > 0);
+            }
+            Err(PfError::UnsupportedFormat(message)) => assert!(message.contains("字体")),
+            Err(other) => panic!("水印不应出现其它错误：{other}"),
+        }
+        assert!(draw_watermark(&mut after, "", "bottom_right", [0; 4], 12, 20.0).is_err());
+        assert!(draw_watermark(&mut after, "WM", "center", [0; 4], 12, 20.0).is_err());
+    }
+
+    #[test]
+    fn mosaic_export_size_uses_saved_reference_height() {
+        let mut mosaic = layer(
+            LayerKind::Mosaic,
+            NormalizedRect { x: 0.1, y: 0.1, width: 0.5, height: 0.5 },
+            json!({"block_size": 16}),
+        );
+        mosaic.style_reference_height = Some(1000);
+        assert_eq!(mosaic_block_size(&mosaic, 2000).unwrap(), 16);
+        mosaic.style_reference_height = None;
+        assert_eq!(mosaic_block_size(&mosaic, 2000).unwrap(), 32);
+    }
+
+    #[test]
     fn text_requires_at_least_one_complete_line_height() {
         let shallow = layer(LayerKind::Text, NormalizedRect { x: 0.0, y: 0.0, width: 1.0, height: 0.02 }, json!({"text": "A", "font_size": 32}));
         let before = image(1000, 1000);
@@ -678,6 +823,19 @@ mod tests {
     }
 
     #[test]
+    fn semi_transparent_shape_on_transparent_canvas_keeps_alpha() {
+        let rect = NormalizedRect { x: 0.0, y: 0.0, width: 1.0, height: 1.0 };
+        let shape = layer(
+            LayerKind::Rectangle,
+            rect,
+            json!({"fill": "#ffffff8c", "color": "#00000000"}),
+        );
+        let mut target = PixelImage::from_rgba(16, 16, vec![0; 16 * 16 * 4]).unwrap();
+        render_layer(&mut target, &shape).unwrap();
+        assert_eq!(target.pixel(8, 8), Some([255, 255, 255, 140]));
+    }
+
+    #[test]
     fn alpha_blending_helper_matches_source_over() {
         let mut image = PixelImage::from_rgba(1, 1, vec![0, 0, 255, 255]).unwrap();
         let mut painter = Painter { image: &mut image, scale: 1.0 };
@@ -685,6 +843,11 @@ mod tests {
         let pixel = painter.image.pixel(0, 0).unwrap();
         assert!(pixel[0] > 100 && pixel[2] > 100);
         assert_eq!(pixel[3], 255);
+
+        let mut transparent = PixelImage::from_rgba(1, 1, vec![0, 0, 0, 0]).unwrap();
+        let mut painter = Painter { image: &mut transparent, scale: 1.0 };
+        painter.blend_pixel(0, 0, [255, 255, 255, 140]);
+        assert_eq!(painter.image.pixel(0, 0), Some([255, 255, 255, 140]));
         assert_eq!(Rgba { r: 1, g: 2, b: 3, a: 255 }.to_hex(), "#010203");
     }
 }

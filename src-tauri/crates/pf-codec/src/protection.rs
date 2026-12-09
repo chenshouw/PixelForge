@@ -70,6 +70,23 @@ impl ProtectedPayload {
                     "保护标记第 {index} 项矩形无效"
                 )));
             }
+            if let Some(bounds) = tag.pixel_bounds {
+                // 尺寸未知的独立信封校验只能检查内部一致性；与实际解码
+                // 图像是否匹配由打开流程在 protection_pixels 中复核。
+                if bounds.canvas_width == 0
+                    || bounds.canvas_height == 0
+                    || bounds.width == 0
+                    || bounds.height == 0
+                    || bounds.x >= bounds.canvas_width
+                    || bounds.y >= bounds.canvas_height
+                    || bounds.x.saturating_add(bounds.width) > bounds.canvas_width
+                    || bounds.y.saturating_add(bounds.height) > bounds.canvas_height
+                {
+                    return Err(PfError::InvalidInput(format!(
+                        "保护标记第 {index} 项整数像素边界无效"
+                    )));
+                }
+            }
             if tag.format_version != PROTECTION_FORMAT_VERSION {
                 return Err(PfError::InvalidInput(format!(
                     "保护区域第 {index} 项版本无效"
@@ -209,6 +226,7 @@ mod tests {
             rect: pf_core::NormalizedRect { x, y: 0.1, width: 0.2, height: 0.2 },
             format_version: 1,
             app_version: "1.0.0".into(),
+            pixel_bounds: None,
         }
     }
 

@@ -15,7 +15,11 @@ export const ipc: IpcApi = {
   deleteAnnotation: (docId, layerId) => call('delete_annotation', { doc_id: docId, layer_id: layerId }),
   cropImage: (docId, rect) => call('crop_image', { doc_id: docId, rect }),
   resizeImage: (docId, args) => call('resize_image', { doc_id: docId, args }),
-  applyPreset: (docId, presetId) => call('apply_preset', { doc_id: docId, preset_id: presetId }),
+  applyPreset: (docId, presetId, options = {}) => call('apply_preset', {
+    doc_id: docId,
+    preset_id: presetId,
+    options,
+  }),
   renderPreview: (docId, width) => call('render_preview', { doc_id: docId, width }),
   convert: (docId, args) => call('convert', { doc_id: docId, args }),
   clearMetadata: (docId, scope) => call('clear_metadata', { doc_id: docId, scope }),

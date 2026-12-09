@@ -253,6 +253,7 @@ mod tests {
                 rect: NormalizedRect { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
                 format_version: 1,
                 app_version: "1.0.0".into(),
+                pixel_bounds: None,
             }],
             "1.0.0",
         )

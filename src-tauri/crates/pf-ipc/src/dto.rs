@@ -78,6 +78,8 @@ pub struct LayerDto {
     #[serde(default)]
     pub points: Vec<PointDto>,
     pub style: JsonValue,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_reference_height: Option<u32>,
     pub z_order: u32,
     pub visible: bool,
 }
@@ -100,6 +102,7 @@ impl TryFrom<&Layer> for LayerDto {
             rect: value.rect.into(),
             points: value.points.iter().copied().map(Into::into).collect(),
             style: value.style.clone(),
+            style_reference_height: value.style_reference_height,
             z_order: value.z_order,
             visible: value.visible,
         })
@@ -131,6 +134,7 @@ impl TryFrom<&LayerDto> for Layer {
             rect: value.rect.try_into()?,
             points,
             style: value.style.clone(),
+            style_reference_height: value.style_reference_height,
             z_order: value.z_order,
             visible: value.visible,
         })
@@ -348,6 +352,7 @@ mod tests {
             kind: LayerKind::Mosaic,
             rect: NormalizedRect { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
             points: Vec::new(),
+            style_reference_height: None,
             style: serde_json::json!({"style": "pixel"}),
             z_order: 1,
             visible: true,

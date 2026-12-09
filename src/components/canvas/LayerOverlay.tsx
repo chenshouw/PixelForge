@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { LayerDto, PointDto } from '../../types/ipc';
-import { layoutNormalizedText, type ResizeHandle } from '../../utils/annotation';
+import { layoutNormalizedText, mosaicBlockSize, type ResizeHandle } from '../../utils/annotation';
 
 interface LayerOverlayProps {
   layers: LayerDto[];
@@ -60,7 +60,6 @@ export function LayerOverlay({
 }: LayerOverlayProps) {
   const width = Math.max(1, imageWidth);
   const height = Math.max(1, imageHeight);
-  const scale = height / 1000;
   const previewById = new Map(
     previewLayers.filter((layer) => layer.id).map((layer) => [layer.id, layer]),
   );
@@ -97,7 +96,8 @@ export function LayerOverlay({
             onBeginMove?.(event, layer);
           },
         };
-        const stroke = numericStyle(layer, 'stroke_width', 4) * scale;
+        const layerScale = (layer.style_reference_height || height) / 1000;
+        const stroke = numericStyle(layer, 'stroke_width', 4) * layerScale;
         const x = layer.rect.x * width;
         const y = layer.rect.y * height;
         const boxWidth = layer.rect.width * width;
@@ -155,7 +155,7 @@ export function LayerOverlay({
             );
           }
           case 'text': {
-            const fontSize = numericStyle(layer, 'font_size', 32) * scale;
+            const fontSize = numericStyle(layer, 'font_size', 32) * layerScale;
             const layout = layoutNormalizedText(
               textValue(layer), layer.rect, width, height, fontSize,
             );
@@ -184,8 +184,8 @@ export function LayerOverlay({
           case 'mosaic':
             return (
               <MosaicPreview key={layer.id} layer={layer} imageSrc={imageSrc}
-                x={x} y={y} width={boxWidth} height={boxHeight} scale={scale}
-                common={common} />
+                x={x} y={y} width={boxWidth} height={boxHeight}
+                imageHeight={height} common={common} />
             );
           default:
             return null;
@@ -195,7 +195,7 @@ export function LayerOverlay({
         <g className="layer-selection">
           <rect x={selected.rect.x * width} y={selected.rect.y * height}
             width={selected.rect.width * width} height={selected.rect.height * height}
-            fill="none" stroke="#2563eb" strokeWidth={Math.max(1, scale * 2)} />
+            fill="none" stroke="#2563eb" strokeWidth={Math.max(1, height / 1000 * 2)} />
           {HANDLES.map((handle) => {
             const point = handlePosition(selected.rect, handle);
             const size = selectionHandle;
@@ -203,7 +203,7 @@ export function LayerOverlay({
               <rect key={handle}
                 x={point.x * width - size / 2} y={point.y * height - size / 2}
                 width={size} height={size} fill="#fff" stroke="#2563eb"
-                strokeWidth={Math.max(1, scale * 1.5)}
+                strokeWidth={Math.max(1, height / 1000 * 1.5)}
                 className={`resize-handle handle-${handle}`}
                 onPointerDown={(event) => {
                   event.stopPropagation();
@@ -224,7 +224,7 @@ interface MosaicPreviewProps {
   y: number;
   width: number;
   height: number;
-  scale: number;
+  imageHeight: number;
   common: {
     'data-layer-id': string;
     onPointerDown: (event: React.PointerEvent) => void;
@@ -232,9 +232,13 @@ interface MosaicPreviewProps {
 }
 
 /** 用 Canvas 对当前预览图的目标区域做一次最近邻像素化，再作为 SVG 图像叠加。 */
-function MosaicPreview({ layer, imageSrc, x, y, width, height, scale, common }: MosaicPreviewProps) {
+function MosaicPreview({ layer, imageSrc, x, y, width, height, imageHeight, common }: MosaicPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const block = Math.max(2, numericStyle(layer, 'block_size', 16) * scale);
+  const block = mosaicBlockSize(
+    numericStyle(layer, 'block_size', 16),
+    layer.style_reference_height,
+    imageHeight,
+  );
   const columns = Math.max(1, Math.min(200, Math.round(width / block)));
   const rows = Math.max(1, Math.min(200, Math.round(height / block)));
 

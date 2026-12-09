@@ -6,6 +6,7 @@ import {
   layoutText,
   layoutNormalizedText,
   makeDraftLayer,
+  mosaicBlockSize,
   moveLayerGeometry,
   nextNumber,
   rectFromPoints,
@@ -34,6 +35,12 @@ describe('annotation geometry', () => {
     const tiny = rectFromPoints({ x: 0, y: 0 }, { x: 0, y: 0 });
     expect(tiny.width).toBeGreaterThanOrEqual(0.005);
     expect(tiny.x + tiny.width).toBeLessThanOrEqual(1);
+  });
+
+  it('matches backend mosaic block rounding and 100px clamp', () => {
+    expect(mosaicBlockSize(16, 1000, 2000)).toBe(16);
+    expect(mosaicBlockSize(16, null, 2000)).toBe(32);
+    expect(mosaicBlockSize(100, 10000, 20000)).toBe(100);
   });
 
   it('moves and clamps both bounds and arrow points', () => {

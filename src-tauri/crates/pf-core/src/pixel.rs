@@ -45,6 +45,50 @@ impl PixelRect {
         Ok(Self { x, y, width: right - x, height: bottom - y })
     }
 
+    /// 将当前整数像素边界转换为合法的归一化矩形。
+    ///
+    /// # 参数
+    /// - `canvas_width` / `canvas_height`：该像素矩形所属画布的尺寸。
+    ///
+    /// # 返回
+    /// 右/下边界钳制到 `0..=1` 的归一化矩形。
+    ///
+    /// # 异常
+    /// 画布为零、矩形为空或超出画布时返回 [`PfError::InvalidInput`]。
+    /// 调用方应保留原始 [`PixelRect`]，避免再次量化时扩大保护范围。
+    pub fn to_normalized(
+        self,
+        canvas_width: u32,
+        canvas_height: u32,
+    ) -> PfResult<NormalizedRect> {
+        if canvas_width == 0
+            || canvas_height == 0
+            || self.width == 0
+            || self.height == 0
+            || self.x >= canvas_width
+            || self.y >= canvas_height
+            || self.x.saturating_add(self.width) > canvas_width
+            || self.y.saturating_add(self.height) > canvas_height
+        {
+            return Err(PfError::InvalidInput("整数像素矩形超出画布或为空".into()));
+        }
+        let x = self.x as f32 / canvas_width as f32;
+        let y = self.y as f32 / canvas_height as f32;
+        let right = (self.x + self.width) as f32 / canvas_width as f32;
+        let bottom = (self.y + self.height) as f32 / canvas_height as f32;
+        let rect = NormalizedRect {
+            x,
+            y,
+            width: (right - x).min(1.0 - x),
+            height: (bottom - y).min(1.0 - y),
+        };
+        if rect.is_valid() {
+            Ok(rect)
+        } else {
+            Err(PfError::InvalidInput("像素矩形转换后无效".into()))
+        }
+    }
+
     /// 返回两个像素矩形的交集；没有实际重叠像素时返回 `None`。
     pub fn intersection(self, other: Self) -> Option<Self> {
         let left = self.x.max(other.x);

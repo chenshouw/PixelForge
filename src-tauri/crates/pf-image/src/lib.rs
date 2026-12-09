@@ -5,6 +5,10 @@
 
 use image::imageops::FilterType;
 use image::RgbaImage;
+pub mod preset;
+
+pub use preset::{compose as compose_preset, layout as preset_layout, PresetLayout, PresetStyle, ScenePreset};
+
 use pf_core::{NormalizedRect, PfError, PfResult, PixelImage, PixelRect};
 
 /// 将归一化矩形映射到像素坐标，并裁剪到画布边界。

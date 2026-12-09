@@ -3,10 +3,12 @@ import { ImageCanvas } from '../components/canvas/ImageCanvas';
 import { DetectPanel } from '../components/panels/DetectPanel';
 import { LayerPanel } from '../components/panels/LayerPanel';
 import { ProtectionPanel } from '../components/panels/ProtectionPanel';
+import { PresetPanel } from '../components/panels/PresetPanel';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { useImageDoc } from '../hooks/useImageDoc';
 import { useEditorStore, type EditorTool } from '../store/editor';
-import type { DetectionDto, LayerDto, RectDto } from '../types/ipc';
+import type { DetectionDto, LayerDto, PresetOptions, RectDto } from '../types/ipc';
+import type { ScenePresetId } from '../utils/preset';
 import { formatIpcError } from '../utils/error';
 import { needsUnprotectedConfirmation, type SidecarMode } from '../utils/protection';
 import { layerLabel } from '../utils/annotation';
@@ -235,10 +237,7 @@ export function EditorView() {
               const result = await resize({ width: resizeWidth, algorithm: 'lanczos' });
               setMessage(result.message);
             })}>等比缩放</button>
-            <button type="button" disabled={busy || !docId} onClick={() => void run(async () => {
-              await preset('blog');
-              setMessage('场景预设目前仅保存参数，真实样式渲染将在 T-019 接入');
-            })}>套用预设（待接入）</button>
+            <span className="muted">场景预设已移至右侧“场景预设”面板</span>
           </div>
           <p className="status" role="status">{message}</p>
         </div>
@@ -299,6 +298,14 @@ export function EditorView() {
             const result = await mask(regions, maskStyle);
             setMessage(result.message);
           })} />
+          <PresetPanel disabled={!docId} busy={busy} onError={setMessage}
+            onApply={async (presetId: ScenePresetId, options: PresetOptions) => {
+              await run(async () => {
+                const result = await preset(presetId, options);
+                setSelection(null);
+                setMessage(result.message);
+              });
+            }} />
           <ProtectionPanel tagCount={protectionTags.length} source={protectionSource}
             warnings={protectionWarnings} />
           <LayerPanel layers={layers} selectedId={selectedLayerId} busy={busy}

@@ -294,6 +294,7 @@ mod tests {
             kind,
             rect: NormalizedRect { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
             points: Vec::new(),
+            style_reference_height: None,
             style,
             z_order: 1,
             visible: true,

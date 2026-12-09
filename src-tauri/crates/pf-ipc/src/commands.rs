@@ -9,7 +9,7 @@ use crate::AppState;
 use pf_codec::{DetectedProtection, ProtectedPayload, ProtectionSource};
 use pf_core::{
     ImageDoc, ImageFormat, Layer, LayerKind, NormalizedRect, Operation, OperationResult,
-    OperationType, PfError, PfResult, PixelImage, ProtectionTag, Recipe,
+    OperationType, PfError, PfResult, PixelBounds, PixelImage, PixelRect, ProtectionTag, Recipe,
 };
 use serde::Deserialize;
 use serde_json::{json, Value as JsonValue};
@@ -56,6 +56,22 @@ struct ConvertOptions {
     bake_mosaic: Option<bool>,
 }
 
+#[derive(Debug, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct PresetOptions {
+    strength: Option<f32>,
+    padding: Option<f32>,
+    radius: Option<f32>,
+    shadow: Option<f32>,
+    border_width: Option<f32>,
+    background: Option<String>,
+    border_color: Option<String>,
+    watermark: Option<bool>,
+    watermark_text: Option<String>,
+    watermark_position: Option<String>,
+    watermark_opacity: Option<f32>,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct InpaintArgs {
     pub regions: Vec<RectDto>,
@@ -81,6 +97,24 @@ fn parse_hex_color(value: &str) -> PfResult<[u8; 4]> {
     Ok([channel(0..2)?, channel(2..4)?, channel(4..6)?, 255])
 }
 
+fn parse_preset_color(value: &str) -> PfResult<[u8; 4]> {
+    let text = value.trim();
+    let hex = text.strip_prefix('#').unwrap_or(text);
+    if !matches!(hex.len(), 6 | 8) || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(PfError::InvalidInput("预设颜色必须是 #RRGGBB 或 #RRGGBBAA 格式".into()));
+    }
+    let channel = |range: std::ops::Range<usize>| {
+        u8::from_str_radix(&hex[range], 16)
+            .map_err(|error| PfError::InvalidInput(format!("预设颜色无效：{error}")))
+    };
+    Ok([
+        channel(0..2)?,
+        channel(2..4)?,
+        channel(4..6)?,
+        if hex.len() == 8 { channel(6..8)? } else { 255 },
+    ])
+}
+
 fn parse_uuid(value: &str) -> PfResult<Uuid> {
     Uuid::parse_str(value).map_err(|e| PfError::InvalidInput(format!("ID 格式无效：{e}")))
 }
@@ -102,6 +136,39 @@ fn lock_edits(state: &AppState) -> PfResult<std::sync::MutexGuard<'_, ()>> {
         .edit_lock
         .lock()
         .map_err(|_| PfError::Storage("编辑事务锁已损坏".into()))
+}
+
+/// 校验随文件恢复的整数保护边界是否与公开归一化矩形一致。
+///
+/// 仅接受两种由本应用生成的形式：
+/// 1. 普通打码：整数边界等于原始选区的保守 floor/ceil 量化；
+/// 2. 预设/裁剪：归一化矩形由该整数边界精确换算，要求逐值相等。
+///
+/// 不使用宽松浮点容差，以免在整数边界附近接受被同步微调的 rect。
+/// 校验失败时调用方应丢弃补充边界并回退到归一化量化。
+fn valid_protection_pixel_bounds(
+    tag: &ProtectionTag,
+    image_width: u32,
+    image_height: u32,
+) -> bool {
+    let Some(bounds) = tag.pixel_bounds else { return false };
+    if bounds.canvas_width != image_width || bounds.canvas_height != image_height {
+        return false;
+    }
+    let actual = PixelRect {
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+    };
+    if PixelRect::from_normalized(tag.rect, image_width, image_height)
+        .is_ok_and(|conservative| conservative == actual)
+    {
+        return true;
+    }
+    actual
+        .to_normalized(image_width, image_height)
+        .is_ok_and(|exact| exact == tag.rect)
 }
 
 fn detect_protection_for_open(path: &std::path::Path, bytes: &[u8], format: ImageFormat) -> DetectedProtection {
@@ -165,7 +232,19 @@ fn open_path(state: &AppState, path: &PathBuf) -> PfResult<ImageDoc> {
         path.extension().and_then(|value| value.to_str()).unwrap_or(""),
     );
     let (format, image) = pf_codec::decode_bytes_auto(&bytes, fallback)?;
-    let protection = detect_protection_for_open(path, &bytes, format);
+    let mut protection = detect_protection_for_open(path, &bytes, format);
+    for tag in &mut protection.tags {
+        // 补充像素边界只在画布尺寸一致、且与归一化矩形相互吻合时可信。
+        // 图片被外部缩放/编辑或标记局部损坏时，丢弃该字段并回退到旧有的
+        // 保守 floor/ceil 量化，避免错误边界缩小保护范围。
+        let valid = valid_protection_pixel_bounds(tag, image.width(), image.height());
+        if tag.pixel_bounds.is_some() && !valid {
+            tag.pixel_bounds = None;
+            protection.warnings.push(
+                "部分保护标记的像素精度与归一化区域或图片尺寸不一致，已按归一化坐标恢复".into(),
+            );
+        }
+    }
     let mut doc = ImageDoc::new(Uuid::new_v4(), path.clone(), format, image.width(), image.height());
     doc.protection_tags = protection.tags;
     doc.protection_source = serde_json::to_value(protection.source)?
@@ -287,11 +366,22 @@ fn apply_mask_service(
     // 所有区域先完成校验和保护检查，再统一改写像素，避免部分成功部分失败。
     let mut new_tags = Vec::with_capacity(normalized_regions.len());
     for rect in &normalized_regions {
-        pf_image::apply_mask(&mut image, *rect, mask_style, [0, 0, 0, 255])?;
+        let covered = pf_image::apply_mask(&mut image, *rect, mask_style, [0, 0, 0, 255])?;
+        let pixels = PixelRect { x: covered.0, y: covered.1, width: covered.2, height: covered.3 };
         new_tags.push(ProtectionTag {
+            // 公开归一化坐标保留用户选区原值；精确整数边界只供当前会话
+            // 判定使用，不改变既有文件标记的序列化内容。
             rect: *rect,
             format_version: 1,
             app_version: env!("CARGO_PKG_VERSION").to_string(),
+            pixel_bounds: Some(PixelBounds {
+                canvas_width: image.width(),
+                canvas_height: image.height(),
+                x: pixels.x,
+                y: pixels.y,
+                width: pixels.width,
+                height: pixels.height,
+            }),
         });
     }
     state.put_image(doc.id, image)?;
@@ -341,7 +431,10 @@ fn add_annotation_service(
         .checked_add(1)
         .ok_or_else(|| PfError::InvalidInput("图层层级已达上限".into()))?;
     let layer_dto = LayerDto { id: id.to_string(), z_order, ..layer };
-    let layer = pf_annotation::prepare_layer(Layer::try_from(&layer_dto)?)?;
+    let mut layer = pf_annotation::prepare_layer(Layer::try_from(&layer_dto)?)?;
+    if layer.style_reference_height.is_none() {
+        layer.style_reference_height = Some(doc.height);
+    }
     doc.layers.push(layer.clone());
     doc.operations.push(Operation {
         op_type: OperationType::Annotate,
@@ -381,6 +474,8 @@ fn update_annotation_service(
     let mut updated = Layer::try_from(&layer)?;
     updated.id = previous.id;
     updated.z_order = previous.z_order;
+    // 前端可能不传参考高度；保留服务端原值，避免更新样式时突然缩放。
+    updated.style_reference_height = previous.style_reference_height.or(Some(doc.height));
     updated = pf_annotation::prepare_layer(updated)?;
     doc.layers[index] = updated.clone();
     doc.operations.push(Operation {
@@ -495,6 +590,22 @@ fn resize_image_service(
     )?;
     let algorithm = args.algorithm.unwrap_or_else(|| "lanczos".into());
     let resized = pf_image::resize(&image, width, height, &algorithm)?;
+    // 缩放会改变所有归一化图层对应的实际像素尺寸。同步缩放样式参考高度，
+    // 保持此前“字号/线宽随图像高度等比变化”的行为；预设扩展画布不会走这里。
+    let height_scale = height as f32 / image.height() as f32;
+    for layer in &mut doc.layers {
+        let reference = layer.style_reference_height.unwrap_or(image.height());
+        layer.style_reference_height = Some(
+            (reference as f32 * height_scale)
+                .round()
+                .max(1.0)
+                .min(u32::MAX as f32) as u32,
+        );
+    }
+    // 旧整数边界绑定缩放前尺寸；清除后由归一化矩形按新尺寸重新量化。
+    for tag in &mut doc.protection_tags {
+        tag.pixel_bounds = None;
+    }
     state.put_image(doc.id, resized)?;
     doc.width = width;
     doc.height = height;
@@ -520,24 +631,128 @@ pub fn resize_image(
     resize_image_service(&state, &doc_id, args).cmd()
 }
 
+fn apply_preset_service(
+    state: &AppState,
+    doc_id: &str,
+    preset_id: &str,
+    options: Option<JsonValue>,
+) -> PfResult<OperationResultDto> {
+    let _transaction = lock_edits(state)?;
+    let preset = pf_image::ScenePreset::parse(preset_id)?;
+    let options: PresetOptions = match options {
+        Some(value) => {
+            if let Some(object) = value.as_object() {
+                if let Some(field) = object.iter().find_map(|(key, value)| value.is_null().then_some(key)) {
+                    return Err(PfError::InvalidInput(format!("预设选项 {field} 不能为 null；请省略该字段或提供有效值")));
+                }
+            }
+            serde_json::from_value(value)?
+        }
+        None => PresetOptions::default(),
+    };
+    let mut style = pf_image::PresetStyle::defaults(preset);
+    // strength 只缩放模板默认值；显式提供的几何字段是用户最终值，在强度
+    // 计算之后覆盖，避免“前端发送默认绝对值”导致滑块失效或重复相乘。
+    if let Some(strength) = options.strength {
+        style = style.with_strength(strength)?;
+    }
+    if let Some(value) = options.padding { style.padding = value; }
+    if let Some(value) = options.radius { style.radius = value; }
+    if let Some(value) = options.shadow { style.shadow = value; }
+    if let Some(value) = options.border_width { style.border_width = value; }
+    if let Some(value) = options.background { style.background = parse_preset_color(&value)?; }
+    if let Some(value) = options.border_color { style.border_color = parse_preset_color(&value)?; }
+    if let Some(value) = options.watermark { style.watermark = value; }
+    if let Some(value) = options.watermark_text { style.watermark_text = value; }
+    if let Some(value) = options.watermark_position { style.watermark_position = value; }
+    if let Some(value) = options.watermark_opacity { style.watermark_opacity = value; }
+    style.validate()?;
+
+    let mut doc = load_doc(state, doc_id)?;
+    let image = state.get_image(doc.id)?;
+    let layout = pf_image::preset_layout(image.width(), image.height(), &style)?;
+    let mut output = pf_image::compose_preset(&image, &style, layout)?;
+    if style.watermark {
+        let short = image.width().min(image.height()) as f32;
+        let margin = ((style.padding * 0.35 / 1000.0) * short).round().max(6.0) as u32;
+        let font_size = ((short * 0.028).round().max(12.0)).min(96.0);
+        let luminance = (style.background[0] as u32 * 299
+            + style.background[1] as u32 * 587
+            + style.background[2] as u32 * 114)
+            / 1000;
+        let watermark_color = if luminance > 160 {
+            [31, 41, 55, (255.0 * style.watermark_opacity) as u8]
+        } else {
+            [255, 255, 255, (255.0 * style.watermark_opacity) as u8]
+        };
+        pf_annotation::draw_watermark(
+            &mut output,
+            &style.watermark_text,
+            &style.watermark_position,
+            watermark_color,
+            margin,
+            font_size,
+        )?;
+    }
+    let (layers, protection_tags) = pf_annotation::remap_for_canvas_extension(
+        &doc.layers,
+        &doc.protection_tags,
+        image.width(),
+        image.height(),
+        layout.content_x,
+        layout.content_y,
+        layout.content_width,
+        layout.content_height,
+        layout.output_width,
+        layout.output_height,
+    )?;
+    let normalized_options = json!({
+        "preset_id": preset.id(),
+        "background": style.background,
+        "border_color": style.border_color,
+        "padding": style.padding,
+        "radius": style.radius,
+        "shadow": style.shadow,
+        "border_width": style.border_width,
+        "watermark": style.watermark,
+        "watermark_text": style.watermark_text,
+        "watermark_position": style.watermark_position,
+        "watermark_opacity": style.watermark_opacity,
+        "output_width": layout.output_width,
+        "output_height": layout.output_height,
+        "content_rect": {
+            "x": layout.content_x,
+            "y": layout.content_y,
+            "width": layout.content_width,
+            "height": layout.content_height
+        }
+    });
+    doc.width = layout.output_width;
+    doc.height = layout.output_height;
+    doc.layers = layers;
+    doc.protection_tags = protection_tags;
+    doc.operations.push(Operation {
+        op_type: OperationType::Preset,
+        params: normalized_options,
+    });
+    let result = operation_result(&doc, format!(
+        "已应用 {} 场景预设，输出 {}×{}",
+        preset.id(), layout.output_width, layout.output_height
+    ))?;
+    // 所有可能失败的渲染、字体、坐标和 DTO 转换完成后，才提交工作图像。
+    state.put_image(doc.id, output)?;
+    save_doc(state, doc)?;
+    Ok(result)
+}
+
 #[tauri::command(rename_all = "snake_case")]
 pub fn apply_preset(
     state: State<'_, AppState>,
     doc_id: String,
     preset_id: String,
+    options: Option<JsonValue>,
 ) -> CommandResult<OperationResultDto> {
-    if preset_id.trim().is_empty() {
-        return PfError::InvalidInput("预设 ID 不能为空".into()).payload().into_result();
-    }
-    let _transaction = lock_edits(&state)?;
-    let mut doc = load_doc(&state, &doc_id).cmd()?;
-    doc.operations.push(Operation {
-        op_type: OperationType::Preset,
-        params: json!({ "preset_id": preset_id }),
-    });
-    let result = operation_result(&doc, "预设已登记")?;
-    save_doc(&state, doc)?;
-    Ok(result)
+    apply_preset_service(&state, &doc_id, &preset_id, options).cmd()
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -608,9 +823,7 @@ fn convert_service(
             original_image.width(),
             original_image.height(),
         )?;
-        let style = pf_annotation::parse_style(layer.kind, &layer.style)?;
-        let block = ((style.block_size * original_image.height() as f32 / 1000.0).round() as u32)
-            .clamp(2, 100);
+        let block = pf_annotation::mosaic_block_size(layer, original_image.height())?;
         pf_image::apply_mask_with_block(
             &mut baked_image,
             layer.rect,
@@ -685,12 +898,27 @@ fn convert_service(
     }
     let new_protection_tags: Vec<ProtectionTag> = mosaic_layers
         .iter()
-        .map(|layer| ProtectionTag {
-            rect: layer.rect,
-            format_version: 1,
-            app_version: env!("CARGO_PKG_VERSION").to_string(),
+        .map(|layer| {
+            let pixels = PixelRect::from_normalized(
+                layer.rect,
+                original_image.width(),
+                original_image.height(),
+            )?;
+            Ok(ProtectionTag {
+                rect: layer.rect,
+                format_version: 1,
+                app_version: env!("CARGO_PKG_VERSION").to_string(),
+                pixel_bounds: Some(PixelBounds {
+                    canvas_width: original_image.width(),
+                    canvas_height: original_image.height(),
+                    x: pixels.x,
+                    y: pixels.y,
+                    width: pixels.width,
+                    height: pixels.height,
+                }),
+            })
         })
-        .collect();
+        .collect::<PfResult<Vec<_>>>()?;
     let mut effective_tags = doc.protection_tags.clone();
     effective_tags.extend(new_protection_tags.clone());
     let has_tags = !effective_tags.is_empty();
@@ -1431,6 +1659,7 @@ mod tests {
                 rect: NormalizedRect { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
                 format_version: 1,
                 app_version: "test".into(),
+                pixel_bounds: None,
             }],
             "test",
         );
@@ -1599,6 +1828,7 @@ mod tests {
             kind: "rectangle".into(),
             rect: RectDto { x: 0.1, y: 0.1, width: 0.2, height: 0.2 },
             points: Vec::new(),
+            style_reference_height: None,
             style: json!({"color": "#ff0000"}),
             z_order: 1,
             visible: true,
@@ -1616,10 +1846,284 @@ mod tests {
             kind: kind.into(),
             rect,
             points: Vec::new(),
+            style_reference_height: None,
             style,
             z_order: 0,
             visible: true,
         }
+    }
+
+    #[test]
+    fn scene_presets_render_and_map_annotations_and_protection() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = temp.path().join("preset-source.png");
+        let image = PixelImage::from_rgba(80, 60, vec![40; 80 * 60 * 4]).unwrap();
+        let bytes = pf_codec::encode_memory(&image, ImageFormat::Png, Default::default()).unwrap();
+        std::fs::write(&source, bytes).unwrap();
+        let doc = open_path(&state, &source).unwrap();
+        mask_first_region(&state, doc.id);
+        let rectangle = add_annotation_service(
+            &state,
+            &doc.id.to_string(),
+            annotation_dto("rectangle", RectDto { x: 0.2, y: 0.2, width: 0.3, height: 0.3 }, json!({})),
+        )
+        .unwrap();
+
+        let original_doc_id = doc.id;
+        for preset in ["blog", "readme", "ppt", "chat"] {
+            // 每个模板使用独立文档，避免重复套用导致尺寸叠加。
+            let reopened = open_path(&state, &source).unwrap();
+            let target_id = if preset == "blog" { original_doc_id } else { reopened.id };
+            let result = apply_preset_service(
+                &state,
+                &target_id.to_string(),
+                preset,
+                Some(json!({"watermark": true, "watermark_text": "Test", "watermark_position": "bottom_right"})),
+            )
+            .unwrap();
+            assert!(result.width > 80 && result.height > 60);
+            let stored = state.get_doc(target_id).unwrap();
+            assert_eq!((stored.width, stored.height), (result.width, result.height));
+            assert_eq!(stored.layers.len(), result.layers.len());
+            if preset == "blog" {
+                assert_eq!(stored.protection_tags.len(), 1);
+                let old = NormalizedRect { x: 0.1, y: 0.1, width: 0.2, height: 0.2 };
+                let mapped = stored.protection_tags[0].rect;
+                assert!(mapped.x > old.x && mapped.y > old.y);
+                assert!(mapped.x + mapped.width < 0.9);
+                assert_eq!(stored.layers[0].id.to_string(), rectangle.id);
+                assert!(stored.operations.iter().any(|op| op.op_type == OperationType::Preset));
+                let output = temp.path().join("preset-blog.png");
+                export_to(&state, target_id, "png", &output, json!({})).unwrap();
+                assert!(output.is_file());
+                let mapped_tag = stored.protection_tags[0].rect;
+                assert!(pf_annotation::assert_unprotected(
+                    mapped_tag,
+                    &stored.protection_tags,
+                    stored.width,
+                    stored.height,
+                ).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn protection_bounds_reject_ulp_level_rect_tampering() {
+        let pixels = PixelRect { x: 10, y: 10, width: 20, height: 20 };
+        let exact = pixels.to_normalized(100, 100).unwrap();
+        let mut tag = ProtectionTag {
+            rect: exact,
+            format_version: 1,
+            app_version: "test".into(),
+            pixel_bounds: Some(PixelBounds {
+                canvas_width: 100,
+                canvas_height: 100,
+                x: pixels.x,
+                y: pixels.y,
+                width: pixels.width,
+                height: pixels.height,
+            }),
+        };
+        assert!(valid_protection_pixel_bounds(&tag, 100, 100));
+        tag.rect.x = 0.099999;
+        assert!(!valid_protection_pixel_bounds(&tag, 100, 100));
+        // 回退后必须按被调大的 rect 量化到 x=9，而不能继续使用 x=10。
+        assert_eq!(
+            PixelRect::from_normalized(tag.rect, 100, 100).unwrap().x,
+            9,
+        );
+    }
+
+    #[test]
+    fn ordinary_mask_pixel_bounds_survive_reopen_without_false_warning() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = temp.path().join("small-mask.png");
+        let image = PixelImage::from_rgba(31, 31, vec![40; 31 * 31 * 4]).unwrap();
+        let bytes = pf_codec::encode_memory(&image, ImageFormat::Png, Default::default()).unwrap();
+        std::fs::write(&source, bytes).unwrap();
+        let doc = open_path(&state, &source).unwrap();
+        apply_mask_service(
+            &state,
+            &doc.id.to_string(),
+            vec![RectDto { x: 0.1, y: 0.1, width: 0.2, height: 0.2 }],
+            "solid".into(),
+        )
+        .unwrap();
+        let output = temp.path().join("small-mask-protected.png");
+        export_to(&state, doc.id, "png", &output, json!({})).unwrap();
+        let reopened = open_path(&state, &output).unwrap();
+        let tag = &reopened.protection_tags[0];
+        assert!(tag.pixel_bounds.is_some(), "原始选区的保守量化边界应被接受");
+        assert!(reopened.protection_warnings.is_empty());
+        let pixels = pf_annotation::protection_pixels(tag, reopened.width, reopened.height).unwrap();
+        assert_eq!((pixels.x, pixels.y, pixels.width, pixels.height), (3, 3, 7, 7));
+    }
+
+    #[test]
+    fn preset_protection_bounds_survive_export_reopen_without_covering_margin() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = temp.path().join("small-preset-protection.png");
+        let image = PixelImage::from_rgba(31, 31, vec![40; 31 * 31 * 4]).unwrap();
+        let bytes = pf_codec::encode_memory(&image, ImageFormat::Png, Default::default()).unwrap();
+        std::fs::write(&source, bytes).unwrap();
+        let doc = open_path(&state, &source).unwrap();
+        let tag = ProtectionTag {
+            rect: NormalizedRect { x: 0.0, y: 0.0, width: 0.2, height: 0.2 },
+            format_version: 1,
+            app_version: "test".into(),
+            pixel_bounds: None,
+        };
+        state.docs.lock().unwrap().get_mut(&doc.id).unwrap().protection_tags = vec![tag];
+        let applied = apply_preset_service(
+            &state,
+            &doc.id.to_string(),
+            "chat",
+            Some(json!({"padding": 100, "border_width": 0, "shadow": 0, "radius": 0})),
+        )
+        .unwrap();
+        let output = temp.path().join("small-preset-protected.png");
+        export_to(&state, doc.id, "png", &output, json!({})).unwrap();
+        let reopened = open_path(&state, &output).unwrap();
+        let stored = &reopened.protection_tags[0];
+        let pixels = pf_annotation::protection_pixels(stored, reopened.width, reopened.height).unwrap();
+        let expected_x = applied.width - 31;
+        assert_eq!(pixels.x, expected_x / 2);
+        assert_eq!(pixels.y, expected_x / 2);
+        let margin = NormalizedRect {
+            x: 0.0,
+            y: 0.0,
+            width: (pixels.x.saturating_sub(1)) as f32 / reopened.width as f32,
+            height: (pixels.y.saturating_sub(1)) as f32 / reopened.height as f32,
+        };
+        if margin.width > 0.0 && margin.height > 0.0 {
+            assert!(pf_annotation::assert_unprotected(
+                margin,
+                &reopened.protection_tags,
+                reopened.width,
+                reopened.height,
+            ).is_ok());
+        }
+    }
+
+    #[test]
+    fn resize_scales_saved_style_reference_with_image_height() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = temp.path().join("resize-reference.png");
+        let image = PixelImage::from_rgba(800, 600, vec![245; 800 * 600 * 4]).unwrap();
+        let bytes = pf_codec::encode_memory(&image, ImageFormat::Png, Default::default()).unwrap();
+        std::fs::write(&source, bytes).unwrap();
+        let doc = open_path(&state, &source).unwrap();
+        add_annotation_service(
+            &state,
+            &doc.id.to_string(),
+            annotation_dto("rectangle", RectDto { x: 0.1, y: 0.1, width: 0.2, height: 0.2 }, json!({})),
+        )
+        .unwrap();
+        let result = resize_image_service(
+            &state,
+            &doc.id.to_string(),
+            ResizeArgs { width: Some(400), height: Some(300), algorithm: None },
+        )
+        .unwrap();
+        assert_eq!(result.layers[0].style_reference_height, Some(300));
+    }
+
+    #[test]
+    fn preset_keeps_existing_text_reference_height_and_rejects_null() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = temp.path().join("text-source.png");
+        let image = PixelImage::from_rgba(800, 600, vec![245; 800 * 600 * 4]).unwrap();
+        let bytes = pf_codec::encode_memory(&image, ImageFormat::Png, Default::default()).unwrap();
+        std::fs::write(&source, bytes).unwrap();
+        let doc = open_path(&state, &source).unwrap();
+        let mut text = annotation_dto(
+            "text",
+            RectDto { x: 0.1, y: 0.1, width: 0.6, height: 0.05 },
+            json!({"text": "Visible", "font_size": 32}),
+        );
+        text.style_reference_height = Some(600);
+        add_annotation_service(&state, &doc.id.to_string(), text).unwrap();
+        let result = apply_preset_service(&state, &doc.id.to_string(), "blog", Some(json!({}))).unwrap();
+        assert_eq!(result.layers[0].style_reference_height, Some(600));
+        assert!(result.height > 600);
+        let rejected = apply_preset_service(
+            &state,
+            &doc.id.to_string(),
+            "blog",
+            Some(json!({"padding": null})),
+        );
+        assert!(rejected.is_err());
+    }
+
+    #[test]
+    fn preset_strength_scales_defaults_but_not_explicit_geometry() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp);
+        let doc = open_path(&state, &source).unwrap();
+        let result = apply_preset_service(
+            &state,
+            &doc.id.to_string(),
+            "blog",
+            Some(json!({
+                "strength": 1.5,
+                "padding": 120
+            })),
+        )
+        .unwrap();
+        let operation = state
+            .get_doc(doc.id)
+            .unwrap()
+            .operations
+            .iter()
+            .find(|operation| operation.op_type == OperationType::Preset)
+            .unwrap()
+            .params
+            .clone();
+        assert_eq!(operation["padding"].as_f64(), Some(120.0));
+        assert_eq!(operation["radius"].as_f64(), Some(33.0));
+        assert_eq!(operation["shadow"].as_f64(), Some(42.0));
+        assert_eq!(operation["border_width"].as_f64(), Some(3.0));
+        assert!(result.width > doc.width);
+    }
+
+    #[test]
+    fn invalid_preset_or_watermark_does_not_mutate_document() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = test_state(&temp);
+        let source = write_source(&temp);
+        let doc = open_path(&state, &source).unwrap();
+        let before_image = state.get_image(doc.id).unwrap();
+        let before_doc = state.get_doc(doc.id).unwrap();
+        for (id, options) in [
+            ("unknown", json!({})),
+            ("blog", json!({"padding": -1})),
+            ("blog", json!({"background": "not-a-color"})),
+            ("blog", json!({"watermark": true, "watermark_text": "  "})),
+            ("blog", json!({"watermark_position": "center"})),
+            ("blog", json!({"watermark_opacity": 2})),
+            ("blog", json!({"unknown_field": 1})),
+        ] {
+            let result = apply_preset_service(
+                &state,
+                &doc.id.to_string(),
+                id,
+                Some(options),
+            );
+            assert!(result.is_err(), "应当拒绝 {id} / 非法选项");
+        }
+        assert_eq!(state.get_image(doc.id).unwrap(), before_image);
+        let after = state.get_doc(doc.id).unwrap();
+        assert_eq!(after.width, before_doc.width);
+        assert_eq!(after.height, before_doc.height);
+        assert_eq!(after.operations.len(), before_doc.operations.len());
+        assert_eq!(after.layers.len(), before_doc.layers.len());
+        assert_eq!(after.protection_tags.len(), before_doc.protection_tags.len());
     }
 
     #[test]
@@ -1878,6 +2382,7 @@ mod tests {
                 kind: LayerKind::Rectangle,
                 rect: NormalizedRect { x: 0.0, y: 0.0, width: 1.0, height: 1.0 },
                 points: Vec::new(),
+                style_reference_height: None,
                 style: json!({}),
                 z_order: index as u32 + 1,
                 visible: true,

@@ -112,16 +112,38 @@ pub struct Layer {
     #[serde(default)]
     pub points: Vec<NormalizedPoint>,
     pub style: JsonValue,
+    /// 字号/线宽的参考图像高度。None 表示使用当前图像高度；
+    /// 画布扩展后保留旧值，避免同一标注因新图变高而被放大或换行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_reference_height: Option<u32>,
     pub z_order: u32,
     pub visible: bool,
 }
 
-/// 打码保护标记：仅含归一化坐标与版本，不含任何用户数据。
+/// 打码保护标记：归一化坐标、可选的精确整数边界与版本信息。
+///
+/// `pixel_bounds` 是可选的整数精度补充数据，随保护标记序列化。它必须
+/// 与 `canvas_width/height` 一起解释；打开不同尺寸的图像或旧数据没有
+/// 该字段时，回退到归一化矩形的保守 floor/ceil 量化。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProtectionTag {
     pub rect: NormalizedRect,
     pub format_version: u32,
     pub app_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pixel_bounds: Option<PixelBounds>,
+}
+
+/// 与当前画布绑定的保护区域整数像素边界，右/下边界采用排他坐标。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PixelBounds {
+    /// 该整数边界对应的画布尺寸；尺寸不一致时必须回退到归一化坐标。
+    pub canvas_width: u32,
+    pub canvas_height: u32,
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -339,6 +361,32 @@ mod tests {
         assert_eq!(OperationType::ALL[0], OperationType::Mask);
         assert!(OperationType::SuperResolve.is_async());
         assert!(!OperationType::Mask.is_async());
+    }
+
+    #[test]
+    fn protection_pixel_bounds_roundtrip_without_changing_rect() {
+        let json = serde_json::json!({
+            "rect": { "x": 0.1, "y": 0.1, "width": 0.2, "height": 0.2 },
+            "format_version": 1,
+            "app_version": "test",
+            "pixel_bounds": {
+                "canvas_width": 100, "canvas_height": 100,
+                "x": 10, "y": 10, "width": 20, "height": 20
+            }
+        });
+        let tag: ProtectionTag = serde_json::from_value(json.clone()).unwrap();
+        assert!(tag.pixel_bounds.is_some());
+        let serialized = serde_json::to_value(&tag).unwrap();
+        assert!(serialized.get("pixel_bounds").is_some());
+        let rect: NormalizedRect = serde_json::from_value(serialized["rect"].clone()).unwrap();
+        assert_eq!(rect, tag.rect);
+
+        let legacy: ProtectionTag = serde_json::from_value(serde_json::json!({
+            "rect": { "x": 0.1, "y": 0.1, "width": 0.2, "height": 0.2 },
+            "format_version": 1,
+            "app_version": "test"
+        })).unwrap();
+        assert_eq!(legacy.pixel_bounds, None);
     }
 
     #[test]
