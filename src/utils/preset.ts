@@ -43,7 +43,7 @@ export function defaultPresetForm(presetId: ScenePresetId = 'blog'): PresetFormS
     padding: presetId === 'ppt' ? 110 : presetId === 'blog' ? 90 : presetId === 'chat' ? 54 : 36,
     radius: presetId === 'blog' ? 22 : presetId === 'chat' ? 16 : presetId === 'ppt' ? 14 : 8,
     shadow: presetId === 'ppt' ? 36 : presetId === 'blog' ? 28 : presetId === 'chat' ? 8 : 0,
-    borderWidth: presetId === 'ppt' ? 8 : 1,
+    borderWidth: presetId === 'ppt' ? 8 : presetId === 'blog' ? 2 : 1,
     geometryOverrides: { padding: false, radius: false, shadow: false, borderWidth: false },
     background: PRESET_DEFAULTS[presetId].background,
     borderColor: PRESET_DEFAULTS[presetId].border,

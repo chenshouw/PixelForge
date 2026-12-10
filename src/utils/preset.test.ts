@@ -13,6 +13,10 @@ describe('scene preset options', () => {
       watermark_position: 'bottom_right',
     });
     expect(options).not.toHaveProperty('borderColor');
+    expect(defaultPresetForm('blog').borderWidth).toBe(2);
+    expect(defaultPresetForm('readme').borderWidth).toBe(1);
+    expect(defaultPresetForm('ppt').borderWidth).toBe(8);
+    expect(defaultPresetForm('chat').borderWidth).toBe(1);
   });
 
   it('requires watermark text only when watermark is enabled', () => {

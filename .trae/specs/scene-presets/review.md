@@ -55,4 +55,5 @@
 - **Evidence**: 全新上下文只读复审；CP-1～CP-4 均为 pass，CP-5=4/5；无 actionable finding。
 - **Verification**: `cargo test --workspace` 110 passed、0 failed；`cargo check --workspace --all-targets`、前端 20/20、build、lint、架构守卫均通过。
 - **Visual Evidence**: 评审员查看 `target/r5-samples/` 四张真实样本，未发现明显拉伸、裁切或遮挡。
-- **Remaining Gap**: R5 时桌面真实点击/导出走查未完成，不据此给 AC-6=5；该缺口已于 2026-12-10 补齐 `chat` 单模板主链路（打开→预设/强度/水印→预览→PNG 导出→重新打开），详见完成记录。其他模板和标注/保护交互仍未做桌面全量走查。
+- **Remaining Gap**: R5 时桌面真实点击/导出走查未完成，不据此给 AC-6=5；该缺口已于 2026-12-10 补齐四种模板主链路（打开→预设→预览→PNG 导出→重新打开），其中 chat 另测强度与水印，详见完成记录。标注/保护交互仍未做桌面全量走查。
+- **Follow-up（2026-12-10）**: `blog/readme/ppt` 桌面走查通过，尺寸分别为 1104×744、1006×646、1146×786，导出后均可重新打开。走查发现并修复前端 blog 边框默认显示值 1→2，补充四模板默认值断言；该修复不影响后端默认渲染。
